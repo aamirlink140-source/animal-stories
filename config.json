@@ -2,7 +2,7 @@
   "channel_name": "Wild Tales for Kids",
   "start_date": "2026-12-17",
   "video": {"width": 1920, "height": 1080, "fps": 24, "crf": 18},
-  "render": {"engine": "eevee", "samples": 16, "resolution_scale": 100, "render_fps": 24},
+  "render": {"engine": "eevee", "samples": 6, "resolution_scale": 67, "render_fps": 24}, "samples": 16, "resolution_scale": 100, "render_fps": 24},
   "tts": {
     "backend": "auto",
     "edge_voice": "en-US-AnaNeural",
