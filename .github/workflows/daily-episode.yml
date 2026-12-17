@@ -1,0 +1,55 @@
+name: Daily animal episode
+
+on:
+  schedule:
+    - cron: "0 3 * * *"        # every day 03:00 UTC (GitHub can delay scheduled runs a little)
+  workflow_dispatch:
+    inputs:
+      render_fps: {description: "Frames rendered per second (12 = faster)", default: "12"}
+
+permissions:
+  contents: write              # needed to save the story and publish the Release
+
+jobs:
+  episode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345       # GitHub's hard limit is 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng xvfb libgl1 libegl1 libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 libgl1-mesa-dri
+      - uses: actions/cache@v4
+        with: {path: tools, key: blender-4.2.3-linux}
+      - run: pip install -r requirements.txt
+      - run: python scripts/detect_blender.py --install
+      - name: Write today's story and make the episode
+        run: >
+          xvfb-run -a -s "-screen 0 1920x1080x24"
+          python scripts/daily.py --render-fps ${{ github.event.inputs.render_fps || '12' }}
+      - name: Save the story (so facts are not repeated)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add stories/auto
+          git diff --cached --quiet || (git commit -m "Add story $(date +%F)" && git push)
+      - name: Publish video to a Release (easy download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          D=$(ls -d output/*/ | head -1)
+          TITLE=$(python -c "import json,sys;print(json.load(open('${D}metadata.json'))['title'])")
+          gh release create "episode-$(date +%F)-${{ github.run_number }}" ${D}*.mp4 ${D}thumbnail.jpg ${D}captions.srt ${D}metadata.json ${D}report.md \
+            --title "$TITLE" --notes "Download the .mp4 and thumbnail.jpg, then upload to YouTube. Title, description and tags are in metadata.json."
+      - name: Free disk (drop PNG frames)
+        if: always()
+        run: rm -rf output/*/work/frames
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: episode-${{ github.run_number }}
+          path: output/**
+          retention-days: 14
