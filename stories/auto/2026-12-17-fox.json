@@ -1,0 +1,106 @@
+{
+ "title": "Rusty the Fox: Fox Kits",
+ "date": "2026-12-17",
+ "summary": "Learn about foxes: fox kits, snow pounce, playtime.",
+ "facts": [
+  "fox:2",
+  "fox:6",
+  "fox:9"
+ ],
+ "auto": true,
+ "scenes": [
+  {
+   "background": "forest",
+   "characters": [
+    {
+     "species": "fox",
+     "name": "Rusty",
+     "x": -4,
+     "action": "walk",
+     "to": 0
+    }
+   ],
+   "narration": "Meet Rusty the fox! Today, Rusty is going to show us some amazing things about foxes.",
+   "sfx": [
+    "chirp",
+    "footsteps"
+   ]
+  },
+  {
+   "background": "forest",
+   "characters": [
+    {
+     "species": "fox",
+     "name": "Rusty",
+     "x": -2,
+     "action": "idle"
+    }
+   ],
+   "sfx": [
+    "chirp",
+    "wind"
+   ],
+   "narration": "Here is something amazing! A baby fox is called a kit, and a fox family lives together in a cozy home called a den. Wow, Rusty loves that!"
+  },
+  {
+   "background": "forest",
+   "characters": [
+    {
+     "species": "fox",
+     "name": "Rusty",
+     "x": -2,
+     "action": "dance"
+    },
+    {
+     "species": "rabbit",
+     "name": "Rosie",
+     "x": 4,
+     "action": "idle"
+    }
+   ],
+   "sfx": [
+    "sparkle",
+    "sparkle"
+   ],
+   "narration": "Guess what? A fox can hear a mouse hiding under the snow, then pounce right on top of it. Rusty smiles a big happy smile."
+  },
+  {
+   "background": "forest",
+   "characters": [
+    {
+     "species": "fox",
+     "name": "Rusty",
+     "x": -4,
+     "action": "hop",
+     "to": 1
+    }
+   ],
+   "sfx": [
+    "chirp",
+    "boing"
+   ],
+   "narration": "Here is something amazing! Baby foxes play and wrestle with each other to practice their hunting skills. Wow, Rusty loves that!"
+  },
+  {
+   "background": "forest",
+   "characters": [
+    {
+     "species": "fox",
+     "name": "Rusty",
+     "x": -2,
+     "action": "idle"
+    },
+    {
+     "species": "rabbit",
+     "name": "Rosie",
+     "x": 2,
+     "action": "wave"
+    }
+   ],
+   "narration": "What a fun day! Now you know some amazing things about foxes. Which fact was your favorite?",
+   "sfx": [
+    "sparkle"
+   ]
+  }
+ ]
+}
