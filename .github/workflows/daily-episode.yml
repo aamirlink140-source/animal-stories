@@ -10,11 +10,20 @@ on:
 permissions:
   contents: write              # needed to save the story and publish the Release
 
+concurrency:
+  group: daily-episode         # never run two renders at once
+  cancel-in-progress: false
+
 jobs:
   episode:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest     # standard runner = free for public repos
     timeout-minutes: 345       # GitHub's hard limit is 360
     steps:
+      - name: Free-tier guard (public repos only)
+        if: ${{ github.event.repository.private }}
+        run: |
+          echo "::error::This repo is private. Daily renders would use up the free minutes. Make the repo public (Settings > General > Danger Zone)."
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
@@ -44,12 +53,12 @@ jobs:
           TITLE=$(python -c "import json,sys;print(json.load(open('${D}metadata.json'))['title'])")
           gh release create "episode-$(date +%F)-${{ github.run_number }}" ${D}*.mp4 ${D}thumbnail.jpg ${D}captions.srt ${D}metadata.json ${D}report.md \
             --title "$TITLE" --notes "Download the .mp4 and thumbnail.jpg, then upload to YouTube. Title, description and tags are in metadata.json."
-      - name: Free disk (drop PNG frames)
-        if: always()
-        run: rm -rf output/*/work/frames
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: episode-${{ github.run_number }}
-          path: output/**
-          retention-days: 14
+          name: report-${{ github.run_number }}
+          path: |
+            output/*/report.md
+            output/*/report.json
+            output/*/work/blender.log
+          retention-days: 1
