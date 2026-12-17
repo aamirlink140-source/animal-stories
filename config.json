@@ -1,8 +1,19 @@
+
 {
   "channel_name": "Wild Tales for Kids",
   "start_date": "2026-12-17",
-  "video": {"width": 1920, "height": 1080, "fps": 24, "crf": 18},
-  "render": {"engine": "eevee", "samples": 6, "resolution_scale": 67, "render_fps": 24}, "samples": 16, "resolution_scale": 100, "render_fps": 24},
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "crf": 18
+  },
+  "render": {
+    "engine": "eevee",
+    "samples": 6,
+    "resolution_scale": 67,
+    "render_fps": 24
+  },
   "tts": {
     "backend": "auto",
     "edge_voice": "en-US-AnaNeural",
@@ -12,9 +23,18 @@
     "espeak_speed": 140,
     "espeak_pitch": 70
   },
-  "timing": {"lead_sec": 0.6, "tail_sec": 1.0, "min_scene_sec": 4.0},
-  "audio": {"narration_volume": 1.0, "sfx_volume": 0.35},
-  "blender": {"version": "4.2.3"},
+  "timing": {
+    "lead_sec": 0.6,
+    "tail_sec": 1.0,
+    "min_scene_sec": 4.0
+  },
+  "audio": {
+    "narration_volume": 1.0,
+    "sfx_volume": 0.35
+  },
+  "blender": {
+    "version": "4.2.3"
+  },
   "intro": "Welcome to {channel}! Today's animal story is: {title}.",
   "outro": "That's all for today! See you tomorrow for a brand new animal story. Bye bye!"
 }
