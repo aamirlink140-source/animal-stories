@@ -1,0 +1,33 @@
+{
+ "title": "Finn the Clever Fox",
+ "summary": "Meet a fox with super hearing!",
+ "scenes": [
+  {
+   "background": "forest",
+   "characters": [{"species": "fox", "name": "Finn", "x": -4, "action": "walk", "to": 1}],
+   "narration": "Meet Finn the fox. Foxes are clever hunters, and they live in forests, fields, and even cities all around the world.",
+   "sfx": ["footsteps", "chirp"]
+  },
+  {
+   "background": "forest",
+   "characters": [{"species": "fox", "name": "Finn", "x": 0, "action": "idle"}],
+   "narration": "Did you know? A fox has big pointy ears that can hear a tiny mouse squeaking from far away. Shh. Finn is listening very carefully.",
+   "sfx": ["wind", "chirp"]
+  },
+  {
+   "background": "forest",
+   "characters": [{"species": "fox", "name": "Finn", "x": -3, "action": "hop", "to": 3}],
+   "narration": "Suddenly, Finn jumps high into the air and pounces. Foxes can leap over a tall fence in one big bound!",
+   "sfx": ["boing", "whoosh"]
+  },
+  {
+   "background": "forest",
+   "characters": [
+    {"species": "fox", "name": "Finn", "x": -2, "action": "walk", "to": 2},
+    {"species": "rabbit", "name": "Remy", "x": 4, "action": "hop", "to": 3}
+   ],
+   "narration": "Finn also uses his fluffy tail for balance and to keep warm, like a cozy blanket. Now he trots home to his den, happy and full.",
+   "sfx": ["footsteps", "boing"]
+  }
+ ]
+}
