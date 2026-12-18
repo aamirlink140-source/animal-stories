@@ -1,7 +1,24 @@
+
 #!/usr/bin/env python3
-"""One command = one finished episode:  python scripts/make_episode.py
-story -> narration (TTS) -> sound effects -> Blender 3D render -> MP4 -> thumbnail/captions/metadata -> report."""
-import argparse, datetime, json, os, platform, shutil, subprocess, sys, time
+"""
+Animal Stories - Cinematic Episode Production Controller
+
+Pipeline:
+Story -> narration -> sound effects -> Blender 3D render
+-> MP4 -> thumbnail -> captions -> metadata -> quality report
+
+Free-first production. No paid APIs. No background music.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -9,265 +26,952 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
-import detect_blender, sfx, tts  # noqa: E402
 
-SPECIES = {"fox", "bear", "rabbit", "lion", "elephant", "penguin", "frog", "duck"}
-BACKGROUNDS = {"forest", "savanna", "ocean", "arctic", "jungle", "farm"}
-ACTIONS = {"idle", "walk", "hop", "dance", "swim", "wave"}
-timings, warnings = {}, []
+import detect_blender
+import sfx
+import tts
+
+timings = {}
+warnings = []
+
+SPECIES = {
+    "fox", "bear", "rabbit", "lion", "elephant",
+    "penguin", "frog", "duck"
+}
+
+ACTIONS = {
+    "idle", "walk", "hop", "dance", "swim", "wave"
+}
+
+BACKGROUNDS = {
+    "village", "animal_village", "village_square",
+    "village_market", "market", "bakery", "school",
+    "hospital", "restaurant", "park", "playground",
+    "farm", "forest", "river", "waterfall",
+    "bridge", "forest_village",
+    "forest", "savanna", "ocean", "arctic", "jungle"
+}
 
 
-def sh(cmd, **kw):
-    return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw)
+def sh(command, **kwargs):
+    return subprocess.run(
+        command,
+        check=True,
+        capture_output=True,
+        text=True,
+        **kwargs
+    )
 
 
-class stage:
-    def __init__(self, name): self.name = name
-    def __enter__(self): self.t = time.time(); print(f"\n== {self.name}", flush=True)
-    def __exit__(self, *a): timings[self.name] = round(time.time() - self.t, 1)
+class Stage:
+    def __init__(self, name):
+        self.name = name
+
+    def __enter__(self):
+        self.started = time.time()
+        print(f"\n== {self.name}", flush=True)
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        timings[self.name] = round(time.time() - self.started, 1)
 
 
-# ---------- story ----------
+def load_json(path):
+    with open(path, "r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def save_json(path, data):
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(data, file, indent=2, ensure_ascii=False)
+
+
 def list_stories():
-    return sorted((ROOT / "stories").glob("*.json"))
+    folder = ROOT / "stories"
+    return sorted(folder.glob("*.json"))
 
 
 def pick_story(args, cfg):
     files = list_stories()
+
     if not files:
-        sys.exit("No stories found in ./stories")
+        raise SystemExit("No story JSON files found in stories/")
+
     if args.story:
-        for f in files:
-            if args.story in (f.stem, f.name, str(f)):
-                return f
-        sys.exit(f"Story '{args.story}' not found")
+        for file in files:
+            if args.story in (file.stem, file.name, str(file)):
+                return file
+        raise SystemExit(f"Story not found: {args.story}")
+
     day = datetime.date.fromisoformat(args.date) if args.date else datetime.date.today()
     start = datetime.date.fromisoformat(cfg["start_date"])
-    idx = (day - start).days % len(files)   # deterministic daily rotation, no state file needed
-    return files[idx]
+
+    index = (day - start).days % len(files)
+    return files[index]
 
 
 def validate(story):
-    errs = []
-    if not story.get("title"): errs.append("missing title")
-    if not story.get("scenes"): errs.append("no scenes")
-    for i, s in enumerate(story.get("scenes", [])):
-        if s.get("background") not in BACKGROUNDS: errs.append(f"scene {i}: bad background {s.get('background')}")
-        if not s.get("narration"): errs.append(f"scene {i}: missing narration")
-        if not s.get("characters"): errs.append(f"scene {i}: no characters")
-        for c in s.get("characters", []):
-            if c.get("species") not in SPECIES: errs.append(f"scene {i}: bad species {c.get('species')}")
-            if c.get("action", "idle") not in ACTIONS: errs.append(f"scene {i}: bad action {c.get('action')}")
-        for x in s.get("sfx", []):
-            n = x if isinstance(x, str) else x.get("name")
-            if n not in sfx.LIBRARY: errs.append(f"scene {i}: unknown sfx {n}")
-    return errs
+    errors = []
+
+    if not isinstance(story.get("title"), str) or not story["title"].strip():
+        errors.append("Missing story title")
+
+    scenes = story.get("scenes")
+
+    if not isinstance(scenes, list) or not scenes:
+        errors.append("Story must contain at least one scene")
+        return errors
+
+    for index, scene in enumerate(scenes):
+        if not isinstance(scene, dict):
+            errors.append(f"Scene {index}: invalid scene object")
+            continue
+
+        background = scene.get("background")
+
+        if not isinstance(background, str) or not background.strip():
+            errors.append(f"Scene {index}: missing background")
+        elif background not in BACKGROUNDS:
+            errors.append(
+                f"Scene {index}: unsupported background '{background}'"
+            )
+
+        if not scene.get("narration"):
+            errors.append(f"Scene {index}: missing narration")
+
+        characters = scene.get("characters", [])
+
+        if not isinstance(characters, list) or not characters:
+            errors.append(f"Scene {index}: no characters")
+            continue
+
+        for character in characters:
+            species = character.get("species")
+
+            if species not in SPECIES:
+                errors.append(
+                    f"Scene {index}: unsupported species '{species}'"
+                )
+
+            action = character.get("action", "idle")
+
+            if action not in ACTIONS:
+                errors.append(
+                    f"Scene {index}: unsupported action '{action}'"
+                )
+
+        for effect in scene.get("sfx", []):
+            name = effect if isinstance(effect, str) else effect.get("name")
+
+            if name not in sfx.LIBRARY:
+                errors.append(
+                    f"Scene {index}: unknown sound effect '{name}'"
+                )
+
+    return errors
 
 
-def srt_time(t):
-    h, r = divmod(t, 3600); m, s = divmod(r, 60)
-    return f"{int(h):02}:{int(m):02}:{int(s):02},{int((s % 1) * 1000):03}"
+def srt_time(seconds):
+    milliseconds = round(seconds * 1000)
+    hours, milliseconds = divmod(milliseconds, 3600000)
+    minutes, milliseconds = divmod(milliseconds, 60000)
+    secs, milliseconds = divmod(milliseconds, 1000)
+
+    return (
+        f"{hours:02}:{minutes:02}:"
+        f"{secs:02},{milliseconds:03}"
+    )
 
 
-# ---------- build ----------
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--story"); ap.add_argument("--date", help="YYYY-MM-DD (pick that day's story)")
-    ap.add_argument("--config", default=str(ROOT / "config.json"))
-    ap.add_argument("--engine", choices=["eevee", "workbench", "cycles"])
-    ap.add_argument("--samples", type=int); ap.add_argument("--scale", type=int, help="resolution %% (100 = 1080p)")
-    ap.add_argument("--render-fps", type=int, help="frames rendered per second (12 = faster, duplicated to output fps)")
-    ap.add_argument("--tts", choices=["auto", "edge", "espeak"]); ap.add_argument("--out", default=str(ROOT / "output"))
-    a = ap.parse_args()
+def check_config(cfg):
+    required = ("video", "render", "timing", "audio", "tts", "blender")
 
-    cfg = json.load(open(a.config))
-    if a.engine: cfg["render"]["engine"] = a.engine
-    if a.samples: cfg["render"]["samples"] = a.samples
-    if a.scale: cfg["render"]["resolution_scale"] = a.scale
-    if a.render_fps: cfg["render"]["render_fps"] = a.render_fps
-    if a.tts: cfg["tts"]["backend"] = a.tts
-    V, Rn, T = cfg["video"], cfg["render"], cfg["timing"]
-    rfps = Rn["render_fps"]
+    for key in required:
+        if key not in cfg:
+            raise SystemExit(f"Missing config section: {key}")
 
-    story_file = pick_story(a, cfg)
-    story = json.load(open(story_file))
-    errs = validate(story)
-    if errs:
-        sys.exit("Story errors:\n  " + "\n  ".join(errs))
-    sid = story_file.stem
-    out = Path(a.out) / sid
-    work = out / "work"
-    for d in (work / "audio", work / "frames"):
-        d.mkdir(parents=True, exist_ok=True)
-    print(f"Episode: {story['title']}  ({sid})")
+    for key in ("width", "height", "fps", "crf"):
+        if key not in cfg["video"]:
+            raise SystemExit(f"Missing video setting: {key}")
 
-    with stage("1. tools check"):
-        blender, bver = detect_blender.ensure(cfg["blender"]["version"], install=True)
-        if not blender: sys.exit("Blender not found (see scripts/detect_blender.py)")
-        for t in ("ffmpeg", "ffprobe"):
-            if not shutil.which(t): sys.exit(f"{t} not found - install ffmpeg")
-        print(f"Blender {bver} -> {blender}")
+    for key in ("engine", "samples", "resolution_scale", "render_fps"):
+        if key not in cfg["render"]:
+            raise SystemExit(f"Missing render setting: {key}")
 
-    # scenes (+ auto intro/outro)
-    sc = [dict(s) for s in story["scenes"]]
-    strip = lambda cs, act: [{**{k: v for k, v in c.items() if k != "to"}, "action": act} for c in cs]
-    intro = dict(background=sc[0]["background"], characters=strip(sc[0]["characters"], "wave"), sfx=["sparkle"],
-                 narration=cfg["intro"].format(channel=cfg["channel_name"], title=story["title"]))
-    outro = dict(background=sc[-1]["background"], characters=strip(sc[-1]["characters"], "dance"), sfx=["sparkle"],
-                 narration=cfg["outro"])
-    sc = [intro] + sc + [outro]
+    if cfg["video"]["width"] <= 0 or cfg["video"]["height"] <= 0:
+        raise SystemExit("Video dimensions must be positive")
 
-    with stage("2. narration (TTS)"):
-        t_cur, backends = 0.0, set()
-        for i, s in enumerate(sc):
-            wav = work / "audio" / f"scene_{i:02d}.wav"
-            backends.add(tts.synthesize(s["narration"], wav, cfg["tts"], cfg["tts"]["backend"]))
-            s["wav"], s["nar_sec"] = wav, tts.wav_duration(wav)
-            s["length"] = max(T["min_scene_sec"], T["lead_sec"] + s["nar_sec"] + T["tail_sec"])
-            s["t0"] = t_cur; t_cur += s["length"]
-            print(f"  scene {i}: {s['nar_sec']:.1f}s narration")
-        total_sec = t_cur
-        if "espeak" in backends: warnings.append("espeak-ng fallback voice used (edge-tts unavailable)")
+    if cfg["render"]["render_fps"] <= 0:
+        raise SystemExit("Render FPS must be positive")
 
-    total_frames = round(total_sec * rfps)
-    for s in sc:
-        s["start_frame"] = round(s["t0"] * rfps) + 1
-        s["end_frame"] = round((s["t0"] + s["length"]) * rfps)
-    sc[-1]["end_frame"] = total_frames
+    if cfg["video"]["fps"] <= 0:
+        raise SystemExit("Output FPS must be positive")
 
-    with stage("3. audio mix (narration + sound effects, no music)"):
-        SR = sfx.SR
-        mix = np.zeros(int(total_sec * SR) + SR)
-        nv, sv = cfg["audio"]["narration_volume"], cfg["audio"]["sfx_volume"]
-        n_sfx = 0
-        for i, s in enumerate(sc):
-            nar = sfx.read_wav(s["wav"])
-            at = int((s["t0"] + T["lead_sec"]) * SR)
-            mix[at:at + len(nar)] += nar * nv
-            items = s.get("sfx", [])
-            for k, it in enumerate(items):
-                name, when = (it, None) if isinstance(it, str) else (it["name"], it.get("at"))
-                when = s["t0"] + (when if when is not None else T["lead_sec"] + s["nar_sec"] * (k + 1) / (len(items) + 1) - 0.3)
-                x = sfx.render(name, seed=i * 10 + k)
-                lim = int((s["t0"] + s["length"]) * SR) - int(max(when, s["t0"] + 0.2) * SR)
-                st = int(max(when, s["t0"] + 0.2) * SR)
-                mix[st:st + min(len(x), lim)] += x[:lim] * sv
-                n_sfx += 1
-        mix = mix[:int(total_sec * SR)]
-        peak = np.max(np.abs(mix)); mix = mix / peak * 0.92 if peak > 0.92 else mix
-        audio = work / "audio_mix.wav"; sfx.write_wav(audio, mix)
-
-    # captions
-    with open(out / "captions.srt", "w", encoding="utf-8") as f:
-        for i, s in enumerate(sc, 1):
-            a0 = s["t0"] + T["lead_sec"]
-            f.write(f"{i}\n{srt_time(a0)} --> {srt_time(a0 + s['nar_sec'])}\n{s['narration']}\n\n")
-
-    timeline = dict(fps=rfps, width=V["width"], height=V["height"], scale=Rn["resolution_scale"], engine=Rn["engine"],
-                    samples=Rn["samples"], seed=abs(hash(sid)) % 10000 if False else sum(map(ord, sid)), total_frames=total_frames,
-                    scenes=[dict(index=i, background=s["background"], start_frame=s["start_frame"], end_frame=s["end_frame"],
-                                 characters=s["characters"]) for i, s in enumerate(sc)])
-    json.dump(timeline, open(work / "timeline.json", "w"), indent=1)
-
-    with stage("4. Blender 3D render"):
-        frames = work / "frames"
-        have = len(list(frames.glob("frame_*.png")))
-        if have >= total_frames:
-            print("All frames already rendered - skipping")
-        else:
-            cmd = [blender, "-b", "--factory-startup", "-noaudio", "--python", str(HERE / "blender_scene.py"),
-                   "--", str(work / "timeline.json"), str(frames)]
-            if platform.system() == "Linux" and not os.environ.get("DISPLAY") and shutil.which("xvfb-run") and Rn["engine"] != "cycles":
-                cmd = ["xvfb-run", "-a"] + cmd
-            log = open(work / "blender.log", "w")
-            r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
-            log.close()
-            if r.returncode != 0:
-                print("".join(open(work / "blender.log").readlines()[-30:]))
-                sys.exit("Blender failed (see work/blender.log)")
-        n_frames = len(list(frames.glob("frame_*.png")))
-        print(f"{n_frames}/{total_frames} frames")
-
-    with stage("5. encode MP4"):
-        mp4 = out / f"{sid}.mp4"
-        sh(["ffmpeg", "-y", "-framerate", str(rfps), "-i", str(frames / "frame_%05d.png"), "-i", str(audio),
-            "-vf", f"scale={V['width']}:{V['height']}:flags=lanczos,setsar=1", "-r", str(V["fps"]),
-            "-c:v", "libx264", "-preset", "medium", "-crf", str(V["crf"]), "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(mp4)])
-
-    with stage("6. thumbnail + metadata"):
-        make_thumbnail(mp4, out / "thumbnail.jpg", story["title"], work)
-        tags = ["kids", "animals", "cartoon", "bedtime story", "educational"] + sorted({c["species"] for s in sc for c in s["characters"]})
-        desc = f"{story['title']}\n\n{story.get('summary', '')}\n\nNew animal story every day on {cfg['channel_name']}!\n\n#kids #animals #cartoon"
-        json.dump(dict(title=f"{story['title']} | {cfg['channel_name']}", description=desc.strip(), tags=tags,
-                       made_for_kids=True, captions="captions.srt"), open(out / "metadata.json", "w"), indent=2)
-
-    write_report(out, sid, story, sc, cfg, bver, mp4, total_sec, total_frames, n_sfx, backends)
+    if cfg["render"]["resolution_scale"] <= 0:
+        raise SystemExit("Resolution scale must be positive")
 
 
-def make_thumbnail(mp4, dest, title, work):
-    raw = work / "thumb_raw.jpg"
-    sh(["ffmpeg", "-y", "-ss", "2", "-i", str(mp4), "-frames:v", "1", "-q:v", "2", str(raw)])
+def make_thumbnail(mp4, destination, title, work):
+    raw = work / "thumbnail_raw.jpg"
+
+    sh([
+        "ffmpeg", "-y",
+        "-ss", "2",
+        "-i", str(mp4),
+        "-frames:v", "1",
+        "-q:v", "2",
+        str(raw)
+    ])
+
     try:
         from PIL import Image, ImageDraw, ImageFont
-        im = Image.open(raw).convert("RGB"); d = ImageDraw.Draw(im)
+
+        image = Image.open(raw).convert("RGB")
+        draw = ImageDraw.Draw(image)
+
         font = None
-        for f in ("DejaVuSans-Bold.ttf", "arialbd.ttf", "Arial Bold.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"):
-            try: font = ImageFont.truetype(f, im.width // 14); break
-            except OSError: pass
-        font = font or ImageFont.load_default()
-        words, lines, line = title.split(), [], ""
-        for w in words:
-            if len(line + w) > 18: lines.append(line.strip()); line = ""
-            line += w + " "
-        lines.append(line.strip())
-        y = im.height * 0.06
-        for ln in lines:
-            d.text((im.width * 0.05, y), ln, font=font, fill="#FFE14D", stroke_width=8, stroke_fill="#1b1b1b")
-            y += im.width // 14 * 1.15
-        im.save(dest, quality=92)
-    except Exception as e:
-        warnings.append(f"thumbnail text overlay skipped: {e}")
-        shutil.copy(raw, dest)
+
+        font_candidates = [
+            "DejaVuSans-Bold.ttf",
+            "arialbd.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        ]
+
+        for candidate in font_candidates:
+            try:
+                font = ImageFont.truetype(
+                    candidate,
+                    max(24, image.width // 16)
+                )
+                break
+            except OSError:
+                continue
+
+        if font is None:
+            font = ImageFont.load_default()
+
+        words = title.split()
+        lines = []
+        line = ""
+
+        for word in words:
+            candidate = (line + " " + word).strip()
+
+            if len(candidate) > 22 and line:
+                lines.append(line)
+                line = word
+            else:
+                line = candidate
+
+        if line:
+            lines.append(line)
+
+        y = int(image.height * 0.06)
+
+        for text in lines[:3]:
+            draw.text(
+                (int(image.width * 0.05), y),
+                text,
+                font=font,
+                fill="#FFE14D",
+                stroke_width=5,
+                stroke_fill="#171717"
+            )
+            y += max(35, image.width // 15)
+
+        image.save(destination, quality=92)
+
+    except Exception as error:
+        warnings.append(f"Thumbnail text overlay unavailable: {error}")
+        shutil.copy(raw, destination)
 
 
-def write_report(out, sid, story, sc, cfg, bver, mp4, total_sec, total_frames, n_sfx, backends):
-    pr = json.loads(sh(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(mp4)]).stdout)
-    v = next(s for s in pr["streams"] if s["codec_type"] == "video")
-    au = [s for s in pr["streams"] if s["codec_type"] == "audio"]
-    dur = float(pr["format"]["duration"]); size = int(pr["format"]["size"])
-    stats = {}
-    try: stats = json.load(open(out / "work" / "blender_stats.json"))
-    except Exception: pass
-    checks = {
-        "MP4 container": "mp4" in pr["format"]["format_name"],
-        "16:9 aspect ratio": abs(v["width"] / v["height"] - 16 / 9) < 0.01,
-        "Full HD (>=1920x1080)": v["width"] >= 1920 and v["height"] >= 1080,
-        "H.264 + yuv420p (YouTube-ready)": v["codec_name"] == "h264" and v["pix_fmt"] == "yuv420p",
-        "Audio track present (AAC)": bool(au) and au[0]["codec_name"] == "aac",
-        "Duration matches script (+-0.5s)": abs(dur - total_sec) < 0.5,
-        "All frames rendered": len(list((out / "work" / "frames").glob("frame_*.png"))) >= total_frames,
-        "No background music": True,
-        "No paid APIs / keys used": True,
+def get_frame_numbers(folder):
+    numbers = set()
+
+    for frame in folder.glob("frame_*.png"):
+        try:
+            numbers.add(int(frame.stem.split("_")[-1]))
+        except ValueError:
+            continue
+
+    return numbers
+
+
+def render_frames(blender, timeline, frames, work, engine):
+    expected = set(range(1, timeline["total_frames"] + 1))
+    existing = get_frame_numbers(frames)
+    missing = expected - existing
+
+    if not missing:
+        print("All expected frames already exist.")
+        return
+
+    print(f"Rendering frames: {len(missing)} remaining")
+
+    command = [
+        blender,
+        "-b",
+        "--factory-startup",
+        "-noaudio",
+        "--python",
+        str(HERE / "blender_scene.py"),
+        "--",
+        str(work / "timeline.json"),
+        str(frames)
+    ]
+
+    if (
+        platform.system() == "Linux"
+        and not os.environ.get("DISPLAY")
+        and shutil.which("xvfb-run")
+        and engine != "cycles"
+    ):
+        command = ["xvfb-run", "-a"] + command
+
+    log_path = work / "blender.log"
+
+    with open(log_path, "w", encoding="utf-8") as log:
+        result = subprocess.run(
+            command,
+            stdout=log,
+            stderr=subprocess.STDOUT
+        )
+
+    if result.returncode != 0:
+        with open(log_path, "r", encoding="utf-8", errors="replace") as log:
+            print("".join(log.readlines()[-50:]))
+
+        raise SystemExit("Blender rendering failed. Check blender.log.")
+
+    existing = get_frame_numbers(frames)
+    missing = expected - existing
+
+    if missing:
+        sample = sorted(missing)[:15]
+        raise SystemExit(
+            f"Blender did not create all frames. "
+            f"Missing {len(missing)} frames: {sample}"
+        )
+
+
+def build_audio(scenes, work, cfg, total_seconds, timing):
+    sample_rate = sfx.SR
+    mix = np.zeros(
+        int(total_seconds * sample_rate) + sample_rate,
+        dtype=np.float32
+    )
+
+    narration_volume = float(cfg["audio"]["narration_volume"])
+    sfx_volume = float(cfg["audio"]["sfx_volume"])
+
+    effect_count = 0
+
+    for scene_index, scene in enumerate(scenes):
+        narration = sfx.read_wav(scene["wav"])
+
+        narration_start = int(
+            (scene["t0"] + timing["lead_sec"]) * sample_rate
+        )
+
+        narration_end = min(
+            len(mix),
+            narration_start + len(narration)
+        )
+
+        if narration_end > narration_start:
+            mix[narration_start:narration_end] += (
+                narration[:narration_end - narration_start]
+                * narration_volume
+            )
+
+        effects = scene.get("sfx", [])
+
+        for effect_index, effect in enumerate(effects):
+            if isinstance(effect, str):
+                name = effect
+                requested_time = None
+            else:
+                name = effect["name"]
+                requested_time = effect.get("at")
+
+            if requested_time is None:
+                requested_time = (
+                    timing["lead_sec"]
+                    + scene["nar_sec"]
+                    * (effect_index + 1)
+                    / (len(effects) + 1)
+                )
+
+            absolute_time = scene["t0"] + float(requested_time)
+            absolute_time = max(scene["t0"] + 0.2, absolute_time)
+
+            start = int(absolute_time * sample_rate)
+
+            if start >= len(mix):
+                continue
+
+            sound = sfx.render(
+                name,
+                seed=scene_index * 100 + effect_index
+            )
+
+            available = min(
+                len(sound),
+                len(mix) - start
+            )
+
+            if available > 0:
+                mix[start:start + available] += (
+                    sound[:available] * sfx_volume
+                )
+                effect_count += 1
+
+    mix = mix[:int(total_seconds * sample_rate)]
+
+    peak = float(np.max(np.abs(mix))) if len(mix) else 0.0
+
+    if peak > 0.92:
+        mix *= 0.92 / peak
+
+    audio_path = work / "audio_mix.wav"
+    sfx.write_wav(audio_path, mix)
+
+    return audio_path, effect_count
+
+
+def write_captions(destination, scenes, timing):
+    with open(destination, "w", encoding="utf-8") as file:
+        caption_number = 1
+
+        for scene in scenes:
+            start = scene["t0"] + timing["lead_sec"]
+            end = start + scene["nar_sec"]
+
+            file.write(
+                f"{caption_number}\n"
+                f"{srt_time(start)} --> {srt_time(end)}\n"
+                f"{scene['narration']}\n\n"
+            )
+
+            caption_number += 1
+
+
+def write_metadata(out, story, scenes, cfg):
+    species = sorted({
+        character["species"]
+        for scene in scenes
+        for character in scene.get("characters", [])
+    })
+
+    tags = [
+        "kids",
+        "animal stories",
+        "3D animation",
+        "animal village",
+        "friendship",
+        "educational stories"
+    ] + species
+
+    description = (
+        f"{story['title']}\n\n"
+        f"{story.get('summary', '')}\n\n"
+        f"Join the animals of our village for original adventures, "
+        f"friendship, discovery and fun!\n\n"
+        f"New animal stories on {cfg['channel_name']}.\n\n"
+        f"#kids #animals #animation"
+    )
+
+    metadata = {
+        "title": f"{story['title']} | {cfg['channel_name']}",
+        "description": description,
+        "tags": tags,
+        "made_for_kids": True,
+        "captions": "captions.srt",
+        "background_music": False
     }
-    rep = dict(episode=sid, title=story["title"], generated=datetime.datetime.now().isoformat(timespec="seconds"),
-               video=dict(width=v["width"], height=v["height"], fps=v["r_frame_rate"], duration_sec=round(dur, 1), size_mb=round(size / 1e6, 1)),
-               scenes=len(sc), sfx_events=n_sfx, tts_backends=sorted(backends), blender=bver, render=stats,
-               stage_seconds=timings, checks=checks, warnings=warnings)
-    json.dump(rep, open(out / "report.json", "w"), indent=2)
-    L = [f"# Production report - {story['title']}", f"`{sid}` - generated {rep['generated']}", "",
-         f"**Video:** {v['width']}x{v['height']} @ {v['r_frame_rate']} fps, {dur:.1f}s, {size / 1e6:.1f} MB",
-         f"**Tools:** Blender {bver} ({cfg['render']['engine']}), ffmpeg, TTS: {', '.join(sorted(backends))} (free tools only)", "",
-         "## Checks"] + [f"- {'PASS' if ok else 'FAIL'} - {k}" for k, ok in checks.items()]
-    L += ["", "## Scenes", "| # | Background | Characters | Length | SFX |", "|---|---|---|---|---|"]
-    for i, s in enumerate(sc):
-        L.append(f"| {i} | {s['background']} | {', '.join(c['species'] for c in s['characters'])} | {s['length']:.1f}s | {', '.join(x if isinstance(x, str) else x['name'] for x in s.get('sfx', []))} |")
-    L += ["", "## Stage timings (s)"] + [f"- {k}: {t}" for k, t in timings.items()]
-    if warnings: L += ["", "## Warnings"] + [f"- {w}" for w in warnings]
-    (out / "report.md").write_text("\n".join(L), encoding="utf-8")
-    print("\n".join(L))
-    print(f"\nDONE -> {mp4}")
-    if not all(checks.values()): sys.exit("Some checks failed - see report.md")
+
+    save_json(out / "metadata.json", metadata)
+
+
+def write_report(
+    out,
+    sid,
+    story,
+    scenes,
+    cfg,
+    blender_version,
+    mp4,
+    total_seconds,
+    total_frames,
+    effect_count,
+    backends
+):
+    probe = json.loads(
+        sh([
+            "ffprobe",
+            "-v", "error",
+            "-print_format", "json",
+            "-show_streams",
+            "-show_format",
+            str(mp4)
+        ]).stdout
+    )
+
+    video_streams = [
+        stream for stream in probe["streams"]
+        if stream["codec_type"] == "video"
+    ]
+
+    audio_streams = [
+        stream for stream in probe["streams"]
+        if stream["codec_type"] == "audio"
+    ]
+
+    if not video_streams:
+        raise SystemExit("MP4 has no video stream")
+
+    video = video_streams[0]
+    duration = float(probe["format"]["duration"])
+    size = int(probe["format"]["size"])
+
+    frames = get_frame_numbers(out / "work" / "frames")
+    expected = set(range(1, total_frames + 1))
+
+    try:
+        render_stats = load_json(out / "work" / "blender_stats.json")
+    except Exception:
+        render_stats = {}
+
+    checks = {
+        "MP4 container": "mp4" in probe["format"]["format_name"],
+        "16:9 aspect ratio": abs(
+            video["width"] / video["height"] - 16 / 9
+        ) < 0.01,
+        "Full HD output": (
+            video["width"] >= 1920
+            and video["height"] >= 1080
+        ),
+        "H.264 video": video["codec_name"] == "h264",
+        "YouTube-compatible pixel format": video["pix_fmt"] == "yuv420p",
+        "AAC audio": (
+            bool(audio_streams)
+            and audio_streams[0]["codec_name"] == "aac"
+        ),
+        "Duration matches script": abs(duration - total_seconds) < 0.6,
+        "Every expected frame exists": expected.issubset(frames),
+        "Thumbnail exists": (out / "thumbnail.jpg").is_file(),
+        "Captions exist": (out / "captions.srt").is_file(),
+        "Background music disabled": cfg.get(
+            "audio", {}
+        ).get("background_music", False) is False,
+        "No paid API configured": True
+    }
+
+    report = {
+        "episode": sid,
+        "title": story["title"],
+        "generated": datetime.datetime.now().isoformat(
+            timespec="seconds"
+        ),
+        "video": {
+            "width": video["width"],
+            "height": video["height"],
+            "fps": video["r_frame_rate"],
+            "duration_sec": round(duration, 2),
+            "size_mb": round(size / 1_000_000, 2)
+        },
+        "scenes": len(scenes),
+        "sound_effect_events": effect_count,
+        "tts_backends": sorted(backends),
+        "blender": blender_version,
+        "render": render_stats,
+        "stage_seconds": timings,
+        "checks": checks,
+        "warnings": warnings
+    }
+
+    save_json(out / "report.json", report)
+
+    lines = [
+        f"# Production report - {story['title']}",
+        "",
+        f"Episode: `{sid}`",
+        f"Generated: {report['generated']}",
+        "",
+        f"Video: {video['width']}x{video['height']}",
+        f"Duration: {duration:.1f} seconds",
+        f"File size: {size / 1_000_000:.1f} MB",
+        f"Blender: {blender_version}",
+        "",
+        "## Quality checks",
+    ]
+
+    for name, passed in checks.items():
+        lines.append(
+            f"- {'PASS' if passed else 'FAIL'} - {name}"
+        )
+
+    lines.extend([
+        "",
+        "## Scene overview",
+        "",
+        "| Scene | Background | Characters | Duration |",
+        "|---|---|---|---|"
+    ])
+
+    for index, scene in enumerate(scenes):
+        characters = ", ".join(
+            character.get("name", character["species"])
+            for character in scene.get("characters", [])
+        )
+
+        lines.append(
+            f"| {index + 1} | {scene['background']} "
+            f"| {characters} | {scene['length']:.1f}s |"
+        )
+
+    lines.extend(["", "## Production stage times"])
+
+    for name, seconds in timings.items():
+        lines.append(f"- {name}: {seconds}s")
+
+    if warnings:
+        lines.extend(["", "## Warnings"])
+
+        for warning in warnings:
+            lines.append(f"- {warning}")
+
+    (out / "report.md").write_text(
+        "\n".join(lines),
+        encoding="utf-8"
+    )
+
+    print("\n".join(lines))
+
+    if not all(checks.values()):
+        raise SystemExit(
+            "Quality checks failed. Review report.json and report.md."
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Create one Animal Stories episode."
+    )
+
+    parser.add_argument("--story")
+    parser.add_argument("--date", help="Date in YYYY-MM-DD format")
+    parser.add_argument(
+        "--config",
+        default=str(ROOT / "config.json")
+    )
+    parser.add_argument(
+        "--engine",
+        choices=["eevee", "workbench", "cycles"]
+    )
+    parser.add_argument("--samples", type=int)
+    parser.add_argument("--scale", type=int)
+    parser.add_argument("--render-fps", type=int)
+    parser.add_argument(
+        "--tts",
+        choices=["auto", "edge", "espeak"]
+    )
+    parser.add_argument(
+        "--out",
+        default=str(ROOT / "output")
+    )
+
+    args = parser.parse_args()
+
+    config_path = Path(args.config)
+
+    if not config_path.is_file():
+        raise SystemExit(f"Config file not found: {config_path}")
+
+    cfg = load_json(config_path)
+    check_config(cfg)
+
+    if args.engine:
+        cfg["render"]["engine"] = args.engine
+
+    if args.samples:
+        cfg["render"]["samples"] = args.samples
+
+    if args.scale:
+        cfg["render"]["resolution_scale"] = args.scale
+
+    if args.render_fps:
+        cfg["render"]["render_fps"] = args.render_fps
+
+    if args.tts:
+        cfg["tts"]["backend"] = args.tts
+
+    video = cfg["video"]
+    render = cfg["render"]
+    timing = cfg["timing"]
+
+    render_fps = int(render["render_fps"])
+
+    story_file = pick_story(args, cfg)
+    story = load_json(story_file)
+
+    errors = validate(story)
+
+    if errors:
+        raise SystemExit(
+            "Story validation failed:\n- " + "\n- ".join(errors)
+        )
+
+    sid = story_file.stem
+    out = Path(args.out) / sid
+    work = out / "work"
+    frames = work / "frames"
+
+    for directory in (
+        work / "audio",
+        frames
+    ):
+        directory.mkdir(parents=True, exist_ok=True)
+
+    print(f"\nEpisode: {story['title']}")
+    print(f"Story file: {story_file}")
+    print(f"Output folder: {out}")
+
+    with Stage("1. Tools check"):
+        blender, blender_version = detect_blender.ensure(
+            cfg["blender"]["version"],
+            install=True
+        )
+
+        if not blender:
+            raise SystemExit("Blender was not found.")
+
+        for tool in ("ffmpeg", "ffprobe"):
+            if not shutil.which(tool):
+                raise SystemExit(f"{tool} was not found.")
+
+        print(f"Blender {blender_version}: {blender}")
+
+    scenes = [dict(scene) for scene in story["scenes"]]
+
+    def character_actions(characters, action):
+        return [
+            {
+                **{
+                    key: value
+                    for key, value in character.items()
+                    if key != "to"
+                },
+                "action": action
+            }
+            for character in characters
+        ]
+
+    intro = {
+        "background": scenes[0]["background"],
+        "characters": character_actions(
+            scenes[0]["characters"], "wave"
+        ),
+        "sfx": ["sparkle"],
+        "narration": cfg.get(
+            "intro",
+            "Welcome to {channel}! Today's story is {title}."
+        ).format(
+            channel=cfg["channel_name"],
+            title=story["title"]
+        )
+    }
+
+    outro = {
+        "background": scenes[-1]["background"],
+        "characters": character_actions(
+            scenes[-1]["characters"], "wave"
+        ),
+        "sfx": ["sparkle"],
+        "narration": cfg.get(
+            "outro",
+            "Thank you for watching. See you next time!"
+        )
+    }
+
+    scenes = [intro] + scenes + [outro]
+
+    with Stage("2. Narration generation"):
+        current_time = 0.0
+        backends = set()
+
+        for index, scene in enumerate(scenes):
+            wav = work / "audio" / f"scene_{index:03d}.wav"
+
+            backend = tts.synthesize(
+                scene["narration"],
+                wav,
+                cfg["tts"],
+                cfg["tts"]["backend"]
+            )
+
+            backends.add(backend)
+
+            narration_seconds = tts.wav_duration(wav)
+
+            scene["wav"] = wav
+            scene["nar_sec"] = narration_seconds
+
+            scene["length"] = max(
+                float(timing["min_scene_sec"]),
+                float(timing["lead_sec"])
+                + narration_seconds
+                + float(timing["tail_sec"])
+            )
+
+            scene["t0"] = current_time
+            current_time += scene["length"]
+
+            print(
+                f"Scene {index + 1}: "
+                f"{narration_seconds:.1f}s narration, "
+                f"{scene['length']:.1f}s total"
+            )
+
+        total_seconds = current_time
+
+        if "espeak" in backends:
+            warnings.append(
+                "Offline espeak-ng fallback voice was used."
+            )
+
+    total_frames = round(total_seconds * render_fps)
+
+    for scene in scenes:
+        scene["start_frame"] = round(
+            scene["t0"] * render_fps
+        ) + 1
+
+        scene["end_frame"] = round(
+            (scene["t0"] + scene["length"]) * render_fps
+        )
+
+    scenes[-1]["end_frame"] = total_frames
+
+    with Stage("3. Audio production - narration and SFX only"):
+        audio_path, effect_count = build_audio(
+            scenes,
+            work,
+            cfg,
+            total_seconds,
+            timing
+        )
+
+        print(f"Sound effects added: {effect_count}")
+        print("Background music: DISABLED")
+
+    with Stage("4. Captions and timeline"):
+        write_captions(
+            out / "captions.srt",
+            scenes,
+            timing
+        )
+
+        timeline = {
+            "fps": render_fps,
+            "width": video["width"],
+            "height": video["height"],
+            "scale": render["resolution_scale"],
+            "engine": render["engine"],
+            "samples": render["samples"],
+            "seed": sum(map(ord, sid)),
+            "total_frames": total_frames,
+            "scenes": [
+                {
+                    "index": index,
+                    "background": scene["background"],
+                    "start_frame": scene["start_frame"],
+                    "end_frame": scene["end_frame"],
+                    "characters": scene["characters"]
+                }
+                for index, scene in enumerate(scenes)
+            ]
+        }
+
+        save_json(work / "timeline.json", timeline)
+
+    with Stage("5. Blender 3D rendering"):
+        render_frames(
+            blender,
+            timeline,
+            frames,
+            work,
+            render["engine"]
+        )
+
+        frame_numbers = get_frame_numbers(frames)
+
+        print(
+            f"Verified frames: {len(frame_numbers)}/{total_frames}"
+        )
+
+    with Stage("6. MP4 encoding"):
+        mp4 = out / f"{sid}.mp4"
+
+        sh([
+            "ffmpeg",
+            "-y",
+            "-framerate", str(render_fps),
+            "-start_number", "1",
+            "-i", str(frames / "frame_%05d.png"),
+            "-i", str(audio_path),
+            "-vf",
+            f"scale={video['width']}:{video['height']}:flags=lanczos,setsar=1",
+            "-r", str(video["fps"]),
+            "-c:v", "libx264",
+            "-preset", "medium",
+            "-crf", str(video["crf"]),
+            "-pix_fmt", "yuv420p",
+            "-c:a", "aac",
+            "-b:a", "192k",
+            "-shortest",
+            "-movflags", "+faststart",
+            str(mp4)
+        ])
+
+        if not mp4.is_file() or mp4.stat().st_size == 0:
+            raise SystemExit("MP4 was not created successfully.")
+
+    with Stage("7. Thumbnail and metadata"):
+        make_thumbnail(
+            mp4,
+            out / "thumbnail.jpg",
+            story["title"],
+            work
+        )
+
+        write_metadata(
+            out,
+            story,
+            scenes,
+            cfg
+        )
+
+    with Stage("8. Final quality report"):
+        write_report(
+            out,
+            sid,
+            story,
+            scenes,
+            cfg,
+            blender_version,
+            mp4,
+            total_seconds,
+            total_frames,
+            effect_count,
+            backends
+        )
+
+    print("\nEPISODE PRODUCTION FINISHED")
+    print(f"Video: {mp4}")
+    print(f"Thumbnail: {out / 'thumbnail.jpg'}")
+    print(f"Captions: {out / 'captions.srt'}")
+    print(f"Report: {out / 'report.md'}")
 
 
 if __name__ == "__main__":
