@@ -1,12 +1,21 @@
 
 #!/usr/bin/env python3
-"""Animal Stories: Blender 4.2.3 village scene builder.
+"""
+Animal Stories - Animated Animal Village Scene Builder
+Compatible with Blender 4.2.3.
+
+Supports:
+- Original procedural animal characters
+- Character dialogue mouth animation using speech_events
+- Blinking, head movement and reactions
+- Walking, running, hopping, waving and dancing
+- Detailed village, marketplace, bakery, park and nature scenes
+- Cinematic camera movement
+- 16:9 PNG frame rendering
+- No background music or external assets
 
 CLI:
-    blender -b --python scripts/blender_scene.py -- timeline.json frames_dir
-
-Reads the timeline produced by make_episode.py and renders frame_#####.png.
-Uses only Blender and Python's standard library. No external assets or music.
+blender -b --python scripts/blender_scene.py -- timeline.json frames_dir
 """
 
 import bpy
@@ -18,16 +27,13 @@ import random
 import time
 from mathutils import Vector
 
-# ---------------------------------------------------------------------
+# ------------------------------------------------------------
 # INPUT
-# ---------------------------------------------------------------------
+# ------------------------------------------------------------
 
-def script_args():
+def get_args():
     args = sys.argv
-    if "--" in args:
-        args = args[args.index("--") + 1:]
-    else:
-        args = []
+    args = args[args.index("--") + 1:] if "--" in args else []
     if len(args) < 2:
         raise SystemExit(
             "Usage: blender -b --python blender_scene.py -- timeline.json frames_dir"
@@ -35,103 +41,85 @@ def script_args():
     return args[0], args[1]
 
 
-TIMELINE_PATH, OUTPUT_DIR = script_args()
+TIMELINE_PATH, OUTPUT_DIR = get_args()
 
-with open(TIMELINE_PATH, "r", encoding="utf-8") as handle:
-    TL = json.load(handle)
+with open(TIMELINE_PATH, "r", encoding="utf-8") as f:
+    TL = json.load(f)
 
-FPS = int(TL.get("fps", 24))
-TOTAL_FRAMES = int(TL.get("total_frames", 240))
-WIDTH = int(TL.get("width", 1920))
-HEIGHT = int(TL.get("height", 1080))
-RESOLUTION_SCALE = int(TL.get("scale", 100))
+FPS = max(1, int(TL.get("fps", 12)))
+TOTAL_FRAMES = max(1, int(TL.get("total_frames", FPS * 10)))
+WIDTH = int(TL.get("width", 1280))
+HEIGHT = int(TL.get("height", 720))
+SCALE = int(TL.get("scale", 100))
+SAMPLES = int(TL.get("samples", 16))
 SEED = int(TL.get("seed", 42))
-SAMPLES = int(TL.get("samples", 8))
 ENGINE = str(TL.get("engine", "BLENDER_EEVEE_NEXT"))
 SCENES = TL.get("scenes", [])
 
 if not SCENES:
-    raise SystemExit("Timeline contains no scenes.")
+    raise SystemExit("ERROR: Timeline contains no scenes.")
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 random.seed(SEED)
 
-# ---------------------------------------------------------------------
-# MATERIALS AND BASIC OBJECTS
-# ---------------------------------------------------------------------
-
 MATERIALS = {}
 
 
-def material(name, color, roughness=0.82, emission=0.0):
-    key = (name, tuple(color), roughness, emission)
-    if key in MATERIALS:
-        return MATERIALS[key]
-
-    mat = bpy.data.materials.new(name=name)
-    mat.diffuse_color = (*color, 1.0)
-    mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    if bsdf:
-        bsdf.inputs["Base Color"].default_value = (*color, 1.0)
-        bsdf.inputs["Roughness"].default_value = roughness
-        if emission:
-            bsdf.inputs["Emission Color"].default_value = (*color, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = emission
-    MATERIALS[key] = mat
-    return mat
-
+# ------------------------------------------------------------
+# MATERIALS AND OBJECT HELPERS
+# ------------------------------------------------------------
 
 COLORS = {
-    "grass": (0.20, 0.48, 0.19),
-    "grass_light": (0.38, 0.68, 0.25),
+    "grass": (0.19, 0.43, 0.16),
+    "grass_light": (0.36, 0.62, 0.23),
     "sky": (0.38, 0.68, 0.91),
-    "blue": (0.12, 0.38, 0.78),
-    "dark_blue": (0.06, 0.18, 0.38),
-    "red": (0.78, 0.12, 0.12),
-    "orange": (0.95, 0.39, 0.08),
-    "yellow": (0.98, 0.75, 0.12),
-    "cream": (0.94, 0.84, 0.65),
-    "white": (0.94, 0.94, 0.90),
-    "brown": (0.30, 0.16, 0.08),
-    "wood": (0.48, 0.27, 0.12),
-    "stone": (0.40, 0.43, 0.46),
-    "road": (0.20, 0.22, 0.24),
-    "water": (0.06, 0.40, 0.72),
-    "leaf": (0.12, 0.38, 0.13),
-    "pink": (0.91, 0.39, 0.55),
-    "purple": (0.40, 0.20, 0.62),
-    "grey": (0.48, 0.51, 0.53),
-    "black": (0.035, 0.035, 0.04),
+    "blue": (0.10, 0.34, 0.75),
+    "dark_blue": (0.035, 0.12, 0.30),
+    "red": (0.75, 0.10, 0.10),
+    "orange": (0.95, 0.36, 0.055),
+    "yellow": (0.98, 0.72, 0.08),
+    "cream": (0.93, 0.82, 0.62),
+    "white": (0.96, 0.96, 0.92),
+    "brown": (0.27, 0.13, 0.065),
+    "wood": (0.43, 0.23, 0.10),
+    "stone": (0.38, 0.41, 0.43),
+    "road": (0.18, 0.20, 0.22),
+    "water": (0.035, 0.35, 0.68),
+    "leaf": (0.075, 0.30, 0.10),
+    "pink": (0.90, 0.32, 0.50),
+    "purple": (0.38, 0.16, 0.60),
+    "grey": (0.46, 0.49, 0.52),
+    "black": (0.018, 0.018, 0.025),
+    "green": (0.08, 0.38, 0.14),
 }
 
 
-def mat(key):
-    return material(key, COLORS.get(key, (0.5, 0.5, 0.5)))
+def get_material(name, color, roughness=0.78):
+    key = (name, tuple(color), roughness)
+    if key in MATERIALS:
+        return MATERIALS[key]
+
+    m = bpy.data.materials.new(name)
+    m.diffuse_color = (*color, 1)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (*color, 1)
+        bsdf.inputs["Roughness"].default_value = roughness
+    MATERIALS[key] = m
+    return m
 
 
-def add_material(obj, material_value):
-    if material_value:
-        obj.data.materials.append(material_value)
-    return obj
+def mat(name):
+    return get_material(name, COLORS.get(name, (0.5, 0.5, 0.5)))
 
 
-def bevel(obj, amount=0.08, segments=2):
-    if obj.type == "MESH":
-        mod = obj.modifiers.new("Soft rounded edges", "BEVEL")
-        mod.width = amount
-        mod.segments = segments
-        obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
-    return obj
-
-
-def primitive(kind, name, location, scale, material_value, parent=None,
-              smooth=True, rounded=False):
+def make_object(kind, name, location, dimensions, color, parent=None):
     if kind == "cube":
         bpy.ops.mesh.primitive_cube_add(size=1, location=location)
     elif kind == "sphere":
         bpy.ops.mesh.primitive_uv_sphere_add(
-            segments=20, ring_count=12, radius=1, location=location
+            segments=24, ring_count=16, radius=1, location=location
         )
     elif kind == "cylinder":
         bpy.ops.mesh.primitive_cylinder_add(
@@ -143,61 +131,38 @@ def primitive(kind, name, location, scale, material_value, parent=None,
         )
     elif kind == "torus":
         bpy.ops.mesh.primitive_torus_add(
-            major_segments=24, minor_segments=8, location=location
+            major_segments=32, minor_segments=12, location=location
         )
-    elif kind == "plane":
-        bpy.ops.mesh.primitive_plane_add(size=1, location=location)
     else:
-        raise ValueError("Unknown primitive: " + kind)
+        raise ValueError("Unknown object type: " + kind)
 
     obj = bpy.context.object
     obj.name = name
-    obj.dimensions = scale
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    add_material(obj, material_value)
+    obj.dimensions = dimensions
+    bpy.ops.object.transform_apply(
+        location=False, rotation=False, scale=True
+    )
+    obj.data.materials.append(mat(color))
 
-    if smooth and obj.type == "MESH" and kind in ("sphere", "cylinder", "torus"):
+    if kind in ("sphere", "cylinder", "torus"):
         for face in obj.data.polygons:
             face.use_smooth = True
 
-    if rounded:
-        bevel(obj, min(0.12, min(scale) * 0.12))
+    if kind == "cube":
+        bevel = obj.modifiers.new("Soft rounded edges", "BEVEL")
+        bevel.width = min(0.12, min(dimensions) * 0.12)
+        bevel.segments = 3
+        obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
 
-    if parent is not None:
+    if parent:
         obj.parent = parent
         obj.location = location
 
     return obj
 
 
-def cube(name, loc, size, color, parent=None, rounded=True):
-    return primitive("cube", name, loc, size, mat(color), parent,
-                     smooth=False, rounded=rounded)
-
-
-def sphere(name, loc, size, color, parent=None):
-    return primitive("sphere", name, loc, size, mat(color), parent)
-
-
-def cylinder(name, loc, size, color, parent=None):
-    return primitive("cylinder", name, loc, size, mat(color), parent)
-
-
-def cone(name, loc, size, color, parent=None):
-    return primitive("cone", name, loc, size, mat(color), parent)
-
-
-def add_text(body, loc, size=0.65, color="white", rotation=None):
-    bpy.ops.object.text_add(location=loc)
-    obj = bpy.context.object
-    obj.name = "Village sign: " + body
-    obj.data.body = body.replace("_", " ").title()
-    obj.data.size = size
-    obj.data.extrude = 0.012
-    obj.data.materials.append(mat(color))
-    if rotation:
-        obj.rotation_euler = rotation
-    return obj
+def part(kind, name, location, dimensions, color, parent):
+    return make_object(kind, name, location, dimensions, color, parent)
 
 
 def empty(name, location):
@@ -207,39 +172,78 @@ def empty(name, location):
     return obj
 
 
-# ---------------------------------------------------------------------
+def add_text(body, location, size=0.6, color="white"):
+    bpy.ops.object.text_add(location=location)
+    obj = bpy.context.object
+    obj.name = "Sign " + body
+    obj.data.body = body.replace("_", " ").title()
+    obj.data.size = size
+    obj.data.extrude = 0.008
+    obj.data.materials.append(mat(color))
+    return obj
+
+
+def animate_value(obj, path, frames_values, index=None):
+    for frame, value in frames_values:
+        if index is None:
+            setattr(obj, path, value)
+        else:
+            getattr(obj, path)[index] = value
+        obj.keyframe_insert(
+            data_path=path,
+            index=index if index is not None else -1,
+            frame=frame
+        )
+
+
+# ------------------------------------------------------------
 # LIGHTING, WORLD AND CAMERA
-# ---------------------------------------------------------------------
+# ------------------------------------------------------------
 
 def setup_world():
-    world = bpy.data.worlds.new("Animal Village daylight") if not bpy.data.worlds else bpy.data.worlds[0]
-    bpy.context.scene.world = world
+    scene = bpy.context.scene
+
+    world = bpy.data.worlds.new("Animal Village World")
+    scene.world = world
     world.use_nodes = True
-    bg = world.node_tree.nodes.get("Background")
-    if bg:
-        bg.inputs["Color"].default_value = (0.32, 0.48, 0.68, 1)
-        bg.inputs["Strength"].default_value = 0.55
+    background = world.node_tree.nodes.get("Background")
+    if background:
+        background.inputs["Color"].default_value = (0.32, 0.48, 0.68, 1)
+        background.inputs["Strength"].default_value = 0.55
 
     bpy.ops.object.light_add(type="AREA", location=(0, -12, 18))
     key = bpy.context.object
     key.name = "Large soft daylight"
-    key.data.energy = 1900
+    key.data.energy = 1800
     key.data.shape = "DISK"
     key.data.size = 12
-    key.rotation_euler = (math.radians(25), 0, 0)
+    key.rotation_euler = (
+        math.radians(25), 0, math.radians(-5)
+    )
 
-    bpy.ops.object.light_add(type="AREA", location=(0, 8, 11))
+    bpy.ops.object.light_add(type="AREA", location=(0, 8, 12))
     fill = bpy.context.object
     fill.name = "Village fill light"
-    fill.data.energy = 900
+    fill.data.energy = 850
     fill.data.size = 10
-    fill.rotation_euler = (math.radians(35), 0, math.radians(180))
+    fill.rotation_euler = (
+        math.radians(35), 0, math.radians(180)
+    )
 
-    bpy.ops.object.camera_add(location=(0, -25, 11))
+    bpy.ops.object.light_add(type="AREA", location=(-12, -5, 8))
+    rim = bpy.context.object
+    rim.name = "Character rim light"
+    rim.data.energy = 500
+    rim.data.size = 8
+    rim.rotation_euler = (
+        math.radians(35), 0, math.radians(-35)
+    )
+
+    bpy.ops.object.camera_add(location=(0, -24, 10))
     camera = bpy.context.object
     camera.name = "Cinematic village camera"
     camera.data.lens = 42
-    bpy.context.scene.camera = camera
+    scene.camera = camera
     return camera
 
 
@@ -248,208 +252,242 @@ def point_camera(camera, target):
     camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
-def key_camera(camera, frame, x):
-    camera.location = (x, -25, 10.5)
-    point_camera(camera, (x, 0, 2.8))
+def key_camera(camera, frame, center_x):
+    camera.location = (center_x, -24, 9.5)
+    point_camera(camera, (center_x, 0, 2.5))
     camera.keyframe_insert(data_path="location", frame=frame)
     camera.keyframe_insert(data_path="rotation_euler", frame=frame)
 
 
-# ---------------------------------------------------------------------
-# VILLAGE ENVIRONMENT
-# ---------------------------------------------------------------------
+# ------------------------------------------------------------
+# VILLAGE ENVIRONMENTS
+# ------------------------------------------------------------
 
-def ground_and_hills(cx):
-    cube("Green village ground", (cx, 2, -0.55), (62, 48, 1), "grass", rounded=False)
-    cube("Distant sky backdrop", (cx, 22, 14), (62, 1, 30), "sky", rounded=False)
+def ground(cx):
+    make_object(
+        "cube", "Village green ground",
+        (cx, 2, -0.55), (62, 48, 1), "grass"
+    )
+    make_object(
+        "cube", "Blue sky backdrop",
+        (cx, 22, 14), (62, 1, 30), "sky"
+    )
 
     for i in range(7):
         x = cx - 25 + i * 8
-        sphere("Soft distant hill", (x, 11, 1.0), (12, 7, 5), "grass_light")
-
-    for i in range(5):
-        x = cx - 22 + i * 11
-        sphere("Far tree canopy", (x, 8, 4.0), (5, 4, 5), "leaf")
-        cylinder("Far tree trunk", (x, 8, 1.4), (0.8, 0.8, 3), "wood")
+        make_object(
+            "sphere", "Distant green hill",
+            (x, 11, 1), (12, 7, 5), "grass_light"
+        )
 
 
 def tree(cx, x, y, height=5):
-    cylinder("Tree trunk", (cx + x, y, height * 0.36),
-             (0.65, 0.65, height * 0.72), "wood")
-    sphere("Tree leafy crown", (cx + x, y, height * 0.86),
-           (3.0, 2.6, 3.0), "leaf")
-    sphere("Tree crown highlight", (cx + x - 0.65, y - 0.2, height),
-           (1.8, 1.7, 1.8), "grass_light")
+    make_object(
+        "cylinder", "Tree trunk",
+        (cx + x, y, height * 0.36),
+        (0.65, 0.65, height * 0.72), "wood"
+    )
+    make_object(
+        "sphere", "Tree canopy",
+        (cx + x, y, height * 0.86),
+        (3, 2.6, 3), "leaf"
+    )
+    make_object(
+        "sphere", "Tree canopy highlight",
+        (cx + x - 0.65, y - 0.2, height),
+        (1.8, 1.7, 1.8), "grass_light"
+    )
 
 
-def flower(cx, x, y, color="pink"):
-    cylinder("Flower stem", (cx + x, y, 0.35), (0.09, 0.09, 0.7), "leaf")
-    sphere("Flower centre", (cx + x, y, 0.78), (0.22, 0.22, 0.22), "yellow")
+def flower(cx, x, y):
+    make_object(
+        "cylinder", "Flower stem",
+        (cx + x, y, 0.35), (0.08, 0.08, 0.7), "leaf"
+    )
     for angle in range(0, 360, 90):
         a = math.radians(angle)
-        sphere("Flower petal",
-               (cx + x + math.cos(a) * 0.22, y + math.sin(a) * 0.22, 0.78),
-               (0.24, 0.24, 0.16), color)
+        make_object(
+            "sphere", "Flower petal",
+            (cx + x + math.cos(a) * 0.22,
+             y + math.sin(a) * 0.22, 0.8),
+            (0.23, 0.23, 0.16), "pink"
+        )
+    make_object(
+        "sphere", "Flower centre",
+        (cx + x, y, 0.8), (0.18, 0.18, 0.18), "yellow"
+    )
+
+
+def house(cx, x, y, name, wall="cream", roof="red",
+          width=6, height=4):
+    make_object(
+        "cube", name + " walls",
+        (cx + x, y, height), (width, 3.6, height * 2), wall
+    )
+    make_object(
+        "cube", name + " roof",
+        (cx + x, y, height * 2 + 0.35),
+        (width + 0.7, 4.2, 0.7), roof
+    )
+    make_object(
+        "cube", name + " door",
+        (cx + x, y - 1.86, 1.4), (1.1, 0.16, 2.8), "wood"
+    )
+    for dx in (-1.65, 1.65):
+        make_object(
+            "cube", name + " window frame",
+            (cx + x + dx, y - 1.9, 3),
+            (1.15, 0.16, 1.15), "white"
+        )
+        make_object(
+            "cube", name + " window glass",
+            (cx + x + dx, y - 2.0, 3),
+            (0.86, 0.08, 0.86), "blue"
+        )
+    add_text(name, (cx + x - width * 0.35, y - 2.12,
+                    height * 2 + 0.8), 0.42)
+
+
+def shop(cx, x, y, name, wall, roof):
+    house(cx, x, y, name, wall, roof, 6.2, 3.2)
+    make_object(
+        "cube", name + " awning",
+        (cx + x, y - 2.15, 3.1), (6.5, 1.1, 0.35), roof
+    )
+    for dx in (-2, 0, 2):
+        make_object(
+            "cube", name + " awning stripe",
+            (cx + x + dx, y - 2.2, 3.3),
+            (0.65, 1.1, 0.08), "white"
+        )
 
 
 def bench(cx, x, y):
-    cube("Bench seat", (cx + x, y, 0.8), (2.5, 0.65, 0.22), "wood")
-    cube("Bench back", (cx + x, y + 0.28, 1.35), (2.5, 0.18, 1.0), "wood")
+    make_object(
+        "cube", "Wooden bench seat",
+        (cx + x, y, 0.8), (2.5, 0.65, 0.22), "wood"
+    )
+    make_object(
+        "cube", "Wooden bench back",
+        (cx + x, y + 0.28, 1.35), (2.5, 0.18, 1), "wood"
+    )
     for dx in (-0.9, 0.9):
-        cube("Bench leg", (cx + x + dx, y, 0.38), (0.18, 0.18, 0.8), "stone")
-
-
-def lamp(cx, x, y):
-    cylinder("Street lamp post", (cx + x, y, 1.8), (0.14, 0.14, 3.6), "black")
-    sphere("Street lamp globe", (cx + x, y, 3.8), (0.55, 0.55, 0.55), "yellow")
-
-
-def house(cx, x, y, name, wall="cream", roof="red", width=6, height=4):
-    cube(name + " walls", (cx + x, y, height), (width, 3.6, height * 2), wall)
-    cube(name + " roof", (cx + x, y, height * 2 + 0.35),
-         (width + 0.7, 4.2, 0.7), roof)
-    cube(name + " door", (cx + x, y - 1.86, 1.45), (1.1, 0.16, 2.8), "wood")
-    sphere(name + " door knob", (cx + x + 0.34, y - 2.0, 1.45),
-           (0.12, 0.12, 0.12), "yellow")
-    for dx in (-1.65, 1.65):
-        cube(name + " window frame", (cx + x + dx, y - 1.88, 3.0),
-             (1.1, 0.14, 1.1), "white")
-        cube(name + " window glass", (cx + x + dx, y - 1.98, 3.0),
-             (0.82, 0.08, 0.82), "blue")
-    add_text(name, (cx + x - width * 0.38, y - 2.12, height * 2 + 0.8),
-             0.48, "white")
-
-
-def shop(cx, x, y, name, wall, roof, sign_color="white"):
-    house(cx, x, y, name, wall, roof, width=6.2, height=3.2)
-    cube(name + " awning", (cx + x, y - 2.15, 3.1), (6.5, 1.1, 0.35), roof)
-    for dx in (-2.0, 0, 2.0):
-        cube(name + " awning stripe", (cx + x + dx, y - 2.18, 3.32),
-             (0.7, 1.12, 0.08), sign_color)
-    add_text(name, (cx + x - 2.0, y - 2.45, 4.1), 0.52, "white")
+        make_object(
+            "cube", "Bench leg",
+            (cx + x + dx, y, 0.4), (0.18, 0.18, 0.8), "stone"
+        )
 
 
 def build_village(cx, focus="village"):
-    ground_and_hills(cx)
-    cube("Village road", (cx, -5.5, 0.02), (58, 5.0, 0.12), "road", rounded=False)
-    cube("Village pavement", (cx, -2.2, 0.03), (58, 1.2, 0.16), "stone", rounded=False)
+    ground(cx)
 
-    for x in (-23, 23):
-        house(cx, x, 5, "Animal Home", "cream", "red", 6, 3.2)
+    make_object(
+        "cube", "Village road",
+        (cx, -5.5, 0.02), (58, 5, 0.12), "road"
+    )
+    make_object(
+        "cube", "Village pavement",
+        (cx, -2.2, 0.03), (58, 1.2, 0.16), "stone"
+    )
 
+    house(cx, -23, 5, "Animal Home", "cream", "red", 6, 3.2)
+    house(cx, 23, 5, "Animal Home", "yellow", "blue", 6, 3.2)
     shop(cx, -12, 5, "Bakery", "cream", "orange")
     shop(cx, 0, 5, "Market", "yellow", "red")
     shop(cx, 12, 5, "Cafe", "cream", "blue")
 
     for x in (-20, -10, 0, 10, 20):
         tree(cx, x, 1.8, 4.8)
-    for x in (-18, -13, -7, 7, 13, 18):
-        lamp(cx, x, -2.0)
-    for x in (-21, -16, -5, 5, 16, 21):
-        flower(cx, x, -1.1, "pink" if x % 2 else "purple")
 
-    if focus in ("village", "village_square", "marketplace", "market"):
-        cube("Town square paving", (cx, 0, 0.08), (17, 12, 0.18), "stone")
-        cylinder("Town fountain base", (cx, 1.5, 0.35), (3.6, 3.6, 0.6), "stone")
-        cylinder("Fountain basin", (cx, 1.5, 0.9), (3.0, 3.0, 0.45), "blue")
-        cylinder("Fountain column", (cx, 1.5, 1.55), (0.65, 0.65, 1.1), "stone")
-        sphere("Fountain water", (cx, 1.5, 2.3), (0.9, 0.9, 0.65), "water")
-        for x in (-5, 5):
-            bench(cx, x, -0.8)
+    for x in (-21, -16, -5, 5, 16, 21):
+        flower(cx, x, -1.1)
+
+    if focus in ("village", "village_square", "marketplace",
+                 "market", "bakery"):
+        make_object(
+            "cube", "Town square paving",
+            (cx, 0, 0.08), (17, 12, 0.18), "stone"
+        )
+        make_object(
+            "cylinder", "Fountain base",
+            (cx, 1.5, 0.35), (3.6, 3.6, 0.6), "stone"
+        )
+        make_object(
+            "cylinder", "Fountain water basin",
+            (cx, 1.5, 0.9), (3, 3, 0.45), "blue"
+        )
+        make_object(
+            "cylinder", "Fountain column",
+            (cx, 1.5, 1.55), (0.65, 0.65, 1.1), "stone"
+        )
+        make_object(
+            "sphere", "Fountain water",
+            (cx, 1.5, 2.3), (0.9, 0.9, 0.65), "water"
+        )
+        bench(cx, -5, -0.8)
+        bench(cx, 5, -0.8)
 
     if focus in ("bakery", "marketplace", "market"):
         shop(cx, -2, -1, "Village Bakery", "cream", "orange")
-        for x in (-3.5, -2.0, -0.5):
-            sphere("Bread display", (cx + x, -3.3, 1.1), (0.45, 0.3, 0.28), "yellow")
-        for x in (2.0, 3.2):
-            cube("Market produce crate", (cx + x, -2.5, 0.65), (1.2, 0.9, 0.9), "wood")
+        for x in (-3.5, -2, -0.5):
+            make_object(
+                "sphere", "Fresh bread",
+                (cx + x, -3.3, 1.1), (0.45, 0.3, 0.28), "yellow"
+            )
+        for x in (2, 3.2):
+            make_object(
+                "cube", "Market produce crate",
+                (cx + x, -2.5, 0.65), (1.2, 0.9, 0.9), "wood"
+            )
             for j in range(3):
-                sphere("Fresh fruit", (cx + x - 0.3 + j * 0.3, -3.0, 1.2),
-                       (0.28, 0.28, 0.28), "red" if j % 2 else "yellow")
+                make_object(
+                    "sphere", "Fresh fruit",
+                    (cx + x - 0.3 + j * 0.3, -3, 1.2),
+                    (0.28, 0.28, 0.28),
+                    "red" if j % 2 else "yellow"
+                )
 
-    if focus in ("school",):
-        house(cx, 0, 4, "Animal School", "yellow", "blue", 10, 4)
-        add_text("SCHOOL", (cx - 2.2, 1.9, 8.7), 0.85, "white")
-        for x in (-4, 4):
-            cube("School window", (cx + x, 2.0, 4.7), (1.7, 0.15, 1.8), "blue")
-        cube("School playground", (cx, -6, 0.1), (13, 6, 0.2), "orange")
-        for x in (-4, 0, 4):
-            cylinder("Playground post", (cx + x, -6, 1.3), (0.2, 0.2, 2.6), "red")
-
-    if focus in ("hospital",):
-        house(cx, 0, 4, "Animal Hospital", "white", "blue", 10, 4)
-        add_text("HOSPITAL", (cx - 2.6, 1.9, 8.8), 0.75, "red")
-        cube("Medical cross vertical", (cx, 1.7, 5.6), (0.65, 0.2, 2.0), "red")
-        cube("Medical cross horizontal", (cx, 1.7, 5.6), (2.0, 0.2, 0.65), "red")
-        cube("Hospital driveway", (cx, -5, 0.08), (18, 5, 0.15), "stone")
-
-    if focus in ("restaurant",):
-        shop(cx, 0, 3, "Village Restaurant", "cream", "red")
-        for x in (-4, 4):
-            bench(cx, x, -5)
-            cylinder("Restaurant table", (cx + x, -4.8, 1.1), (1.6, 1.6, 0.2), "wood")
-
-    if focus in ("village_park", "park", "playground"):
-        cube("Park lawn", (cx, 0, 0.08), (28, 20, 0.18), "grass_light")
+    if focus in ("park", "village_park", "playground"):
+        make_object(
+            "cube", "Park lawn",
+            (cx, 0, 0.08), (28, 20, 0.18), "grass_light"
+        )
         for x in (-10, -5, 5, 10):
             tree(cx, x, 3, 5.2)
         for x in (-7, 0, 7):
             bench(cx, x, -4)
-        cube("Playground slide", (cx - 4, -1, 1.5), (1.2, 3.2, 0.2), "orange")
-        for x in (-2, 2):
-            cylinder("Swing frame", (cx + x, 2, 2.0), (0.16, 0.16, 4), "blue")
-        cube("Swing top bar", (cx, 2, 4), (4.5, 0.18, 0.18), "blue")
+        make_object(
+            "cube", "Playground slide",
+            (cx - 4, -1, 1.5), (1.2, 3.2, 0.2), "orange"
+        )
 
-    if focus in ("animal_houses",):
-        for x in (-12, -4, 4, 12):
-            house(cx, x, 4, "Animal Home", "cream", "red", 5, 3)
-        for x in (-15, -8, 0, 8, 15):
-            tree(cx, x, -1, 4.5)
+    if focus == "school":
+        house(cx, 0, 4, "Animal School", "yellow", "blue", 10, 4)
+        add_text("SCHOOL", (cx - 2.2, 1.8, 8.7), 0.85)
+        make_object(
+            "cube", "School playground",
+            (cx, -6, 0.1), (13, 6, 0.2), "orange"
+        )
 
+    if focus == "hospital":
+        house(cx, 0, 4, "Animal Hospital", "white", "blue", 10, 4)
+        make_object(
+            "cube", "Hospital cross vertical",
+            (cx, 1.7, 5.6), (0.65, 0.2, 2), "red"
+        )
+        make_object(
+            "cube", "Hospital cross horizontal",
+            (cx, 1.7, 5.6), (2, 0.2, 0.65), "red"
+        )
 
-def build_farm(cx):
-    build_village(cx, "farm")
-    cube("Farm field", (cx, 7, 0.1), (30, 16, 0.18), "grass_light")
-    for x in range(-12, 13, 3):
-        for y in (2, 5, 8, 11):
-            cube("Crop row", (cx + x, y, 0.25), (0.35, 0.4, 0.3), "leaf")
-    house(cx, 12, 5, "Farm Barn", "red", "brown", 7, 3.5)
-    for x in (-9, 9):
-        cylinder("Hay bale", (cx + x, -1, 0.8), (1.5, 1.5, 1.5), "yellow")
-
-
-def build_forest(cx):
-    build_village(cx, "forest")
-    for x in range(-24, 25, 6):
-        tree(cx, x, 5, random.uniform(5, 7))
-    for x in (-12, -4, 4, 12):
-        sphere("Forest bush", (cx + x, 0, 0.9), (2.3, 1.5, 1.4), "leaf")
-
-
-def build_bridge(cx):
-    build_village(cx, "village_bridge")
-    cube("River under bridge", (cx, 3, 0.0), (40, 9, 0.25), "water")
-    cube("Stone bridge deck", (cx, 3, 1.2), (17, 5, 0.7), "stone")
-    for x in (-8, -5, -2, 2, 5, 8):
-        cylinder("Bridge railing post", (cx + x, 0.7, 2.0), (0.22, 0.22, 1.8), "wood")
-        cylinder("Bridge railing post", (cx + x, 5.3, 2.0), (0.22, 0.22, 1.8), "wood")
-    cube("Bridge handrail", (cx, 0.7, 2.8), (17, 0.25, 0.25), "wood")
-    cube("Bridge handrail", (cx, 5.3, 2.8), (17, 0.25, 0.25), "wood")
-
-
-def build_river(cx, waterfall=False):
-    build_village(cx, "river")
-    cube("Wide blue river", (cx, 4, 0.05), (42, 12, 0.2), "water")
-    for x in (-15, -8, 0, 8, 15):
-        sphere("River rock", (cx + x, -2, 0.5), (1.4, 1.0, 0.8), "stone")
-    if waterfall:
-        cube("Waterfall cliff", (cx + 14, 8, 5), (9, 3, 10), "stone")
-        cube("Falling waterfall", (cx + 14, 6.2, 3.2), (5, 0.25, 7), "water")
-        sphere("Waterfall splash", (cx + 14, 4.5, 0.8), (4, 2, 0.7), "white")
+    if focus == "restaurant":
+        shop(cx, 0, 3, "Village Restaurant", "cream", "red")
+        bench(cx, -4, -5)
+        bench(cx, 4, -5)
 
 
 def build_background(cx, name):
-    name = (name or "village").lower()
+    name = str(name or "village").lower()
     aliases = {
         "animal_village": "village",
         "village_square": "village",
@@ -460,391 +498,817 @@ def build_background(cx, name):
     }
     name = aliases.get(name, name)
 
-    if name in ("village", "marketplace", "bakery", "school", "hospital",
-                "restaurant", "village_park", "animal_houses"):
+    if name in (
+        "village", "marketplace", "bakery", "school",
+        "hospital", "restaurant", "village_park"
+    ):
         build_village(cx, name)
-    elif name == "farm":
-        build_farm(cx)
-    elif name in ("river", "waterfall"):
-        build_river(cx, waterfall=(name == "waterfall"))
-    elif name == "village_bridge":
-        build_bridge(cx)
     elif name in ("forest", "jungle", "savanna", "ocean", "arctic"):
-        build_forest(cx)
+        build_village(cx, "village")
+        for x in range(-24, 25, 6):
+            tree(cx, x, 7, random.uniform(5, 7))
         if name == "ocean":
-            cube("Ocean pool", (cx, 6, 0.05), (42, 12, 0.2), "water")
-        elif name == "arctic":
-            cube("Snow field", (cx, 2, 0.12), (45, 28, 0.3), "white")
-            for x in (-12, 0, 12):
-                cone("Snow mountain", (cx + x, 8, 3), (8, 8, 6), "white")
+            make_object(
+                "cube", "Ocean pool",
+                (cx, 7, 0.05), (42, 12, 0.2), "water"
+            )
+        if name == "arctic":
+            make_object(
+                "cube", "Snow field",
+                (cx, 2, 0.12), (45, 28, 0.3), "white"
+            )
+    elif name in ("river", "waterfall"):
+        build_village(cx, "village")
+        make_object(
+            "cube", "Wide blue river",
+            (cx, 4, 0.05), (42, 12, 0.2), "water"
+        )
+        if name == "waterfall":
+            make_object(
+                "cube", "Waterfall cliff",
+                (cx + 14, 8, 5), (9, 3, 10), "stone"
+            )
+            make_object(
+                "cube", "Falling waterfall",
+                (cx + 14, 6.2, 3.2), (5, 0.25, 7), "water"
+            )
+    elif name == "farm":
+        build_village(cx, "village")
+        make_object(
+            "cube", "Farm field",
+            (cx, 7, 0.1), (30, 16, 0.18), "grass_light"
+        )
+        for x in range(-12, 13, 3):
+            for y in (2, 5, 8, 11):
+                make_object(
+                    "cube", "Crop row",
+                    (cx + x, y, 0.25), (0.35, 0.4, 0.3), "leaf"
+                )
+        house(cx, 12, 5, "Farm Barn", "red", "brown", 7, 3.5)
     else:
         build_village(cx, "village")
 
 
-# ---------------------------------------------------------------------
-# ANIMAL CHARACTERS
-# ---------------------------------------------------------------------
+# ------------------------------------------------------------
+# ANIMAL CHARACTER CONSTRUCTION
+# ------------------------------------------------------------
 
-CHARACTER_COLORS = {
-    "fox": ("orange", "cream"),
-    "bear": ("brown", "cream"),
-    "rabbit": ("cream", "white"),
-    "lion": ("yellow", "orange"),
-    "elephant": ("grey", "grey"),
-    "penguin": ("black", "white"),
-    "frog": ("grass_light", "yellow"),
-    "duck": ("yellow", "orange"),
+SPECIES_COLORS = {
+    "fox": ("orange", "cream", "green"),
+    "bear": ("brown", "cream", "orange"),
+    "rabbit": ("cream", "white", "purple"),
+    "lion": ("yellow", "cream", "blue"),
+    "elephant": ("grey", "white", "yellow"),
+    "penguin": ("black", "white", "red"),
+    "frog": ("grass_light", "yellow", "purple"),
+    "duck": ("yellow", "white", "pink"),
+    "deer": ("brown", "cream", "green"),
+    "mouse": ("grey", "white", "purple"),
+    "wolf": ("grey", "white", "blue"),
+    "cat": ("orange", "cream", "purple"),
 }
 
 
-def character_part(kind, name, loc, size, color, root):
-    return primitive(kind, name, loc, size, mat(color), root)
-
-
-def build_character(spec, scene_cx, scene_index):
-    species = str(spec.get("species", "fox")).lower()
-    species = species.replace(" ", "_")
-    if species not in CHARACTER_COLORS:
+def build_character(spec, scene_cx):
+    species = str(spec.get("species", "fox")).lower().replace(" ", "_")
+    if species not in SPECIES_COLORS:
         species = "fox"
 
-    main_color, belly_color = CHARACTER_COLORS[species]
+    body_color, belly_color, clothing_color = SPECIES_COLORS[species]
+    name = str(spec.get("name", species.title()))
     x = float(spec.get("x", 0))
     y = float(spec.get("y", -2.5))
-    root = empty("Character " + species, (scene_cx + x, y, 0))
+
+    root = empty("Character " + name, (scene_cx + x, y, 0))
+    root["character_name"] = name
     root["species"] = species
 
-    # Body and head
-    character_part("sphere", species + " body", (0, 0, 1.55),
-                   (1.35, 0.9, 1.75), main_color, root)
-    character_part("sphere", species + " belly", (0, -0.48, 1.55),
-                   (0.92, 0.28, 1.25), belly_color, root)
-    head_z = 3.15
-    character_part("sphere", species + " head", (0, -0.05, head_z),
-                   (1.45, 1.0, 1.35), main_color, root)
-    character_part("sphere", species + " muzzle", (0, -0.87, 2.92),
-                   (0.72, 0.35, 0.48), belly_color, root)
+    # Main body
+    part(
+        "sphere", name + " body",
+        (0, 0, 1.55), (1.35, 0.9, 1.75), body_color, root
+    )
+    part(
+        "sphere", name + " belly",
+        (0, -0.48, 1.55), (0.92, 0.28, 1.25),
+        belly_color, root
+    )
 
-    # Eyes, pupils and smile
+    # Clothing
+    part(
+        "cube", name + " jacket",
+        (0, -0.02, 1.72), (1.45, 0.96, 0.82),
+        clothing_color, root
+    )
+    part(
+        "cube", name + " collar",
+        (0, -0.53, 2.15), (0.95, 0.12, 0.16),
+        "white", root
+    )
+    part(
+        "sphere", name + " badge",
+        (0.42, -0.57, 1.9), (0.22, 0.12, 0.22),
+        "yellow", root
+    )
+
+    # Head pivot: makes head turns and nods possible.
+    head = empty(name + " head pivot", (scene_cx + x, y, 3.05))
+    head.parent = root
+    head.location = (0, 0, 3.05)
+
+    part(
+        "sphere", name + " head",
+        (0, 0, 0), (1.45, 1.0, 1.35), body_color, head
+    )
+    part(
+        "sphere", name + " muzzle",
+        (0, -0.83, -0.22), (0.72, 0.35, 0.45),
+        belly_color, head
+    )
+
+    # Eyes and pupils
+    eye_objects = []
     for dx in (-0.42, 0.42):
-        character_part("sphere", "Eye white", (dx, -0.91, 3.35),
-                       (0.31, 0.16, 0.4), "white", root)
-        character_part("sphere", "Eye pupil", (dx, -1.055, 3.34),
-                       (0.13, 0.08, 0.2), "black", root)
-        character_part("sphere", "Eye sparkle", (dx - 0.04, -1.13, 3.42),
-                       (0.055, 0.035, 0.06), "white", root)
+        eye = part(
+            "sphere", name + " eye",
+            (dx, -0.91, 0.20), (0.31, 0.16, 0.4),
+            "white", head
+        )
+        pupil = part(
+            "sphere", name + " pupil",
+            (dx, -1.055, 0.19), (0.13, 0.08, 0.2),
+            "black", head
+        )
+        part(
+            "sphere", name + " eye sparkle",
+            (dx - 0.04, -1.13, 0.27),
+            (0.055, 0.035, 0.06), "white", head
+        )
+        eye_objects.append((eye, pupil))
 
-    character_part("sphere", "Nose", (0, -1.2, 3.0),
-                   (0.18, 0.12, 0.12), "black", root)
+    # Brows add expression.
+    brows = []
+    for dx in (-0.42, 0.42):
+        brow = part(
+            "cube", name + " eyebrow",
+            (dx, -0.94, 0.58), (0.42, 0.10, 0.10),
+            body_color, head
+        )
+        brows.append(brow)
 
-    # Ears and species-specific features
-    if species in ("fox", "rabbit"):
+    # Mouth cavity and movable jaw.
+    mouth = part(
+        "sphere", name + " mouth interior",
+        (0, -1.04, -0.48), (0.34, 0.09, 0.18),
+        "black", head
+    )
+    jaw_pivot = empty(name + " jaw pivot", (scene_cx + x, y, 2.57))
+    jaw_pivot.parent = head
+    jaw_pivot.location = (0, -0.98, -0.42)
+
+    jaw = part(
+        "sphere", name + " animated lower jaw",
+        (0, -0.04, -0.07), (0.40, 0.14, 0.18),
+        belly_color, jaw_pivot
+    )
+
+    # Species-specific ears and facial features.
+    if species in ("fox", "rabbit", "cat", "wolf"):
         for dx in (-0.72, 0.72):
-            ear = character_part("sphere", "Tall animal ear",
-                                 (dx, 0, 4.15), (0.42, 0.35, 0.9),
-                                 main_color, root)
-            ear.rotation_euler[1] = math.radians(-18 if dx < 0 else 18)
-            character_part("sphere", "Inner ear",
-                           (dx, -0.27, 4.16), (0.19, 0.09, 0.58),
-                           "pink" if species == "rabbit" else "orange", root)
+            ear = part(
+                "sphere", name + " ear",
+                (dx, 0, 0.98), (0.42, 0.35, 0.9),
+                body_color, head
+            )
+            ear.rotation_euler[1] = math.radians(
+                -18 if dx < 0 else 18
+            )
+            part(
+                "sphere", name + " inner ear",
+                (dx, -0.27, 0.98), (0.19, 0.09, 0.58),
+                "pink", head
+            )
 
     elif species == "bear":
         for dx in (-0.95, 0.95):
-            character_part("sphere", "Round bear ear",
-                           (dx, 0, 3.95), (0.48, 0.38, 0.48),
-                           main_color, root)
-            character_part("sphere", "Bear ear centre",
-                           (dx, -0.28, 3.95), (0.23, 0.1, 0.23),
-                           "pink", root)
+            part(
+                "sphere", name + " round ear",
+                (dx, 0, 0.8), (0.48, 0.38, 0.48),
+                body_color, head
+            )
+            part(
+                "sphere", name + " ear centre",
+                (dx, -0.28, 0.8), (0.23, 0.1, 0.23),
+                "pink", head
+            )
 
     elif species == "lion":
-        character_part("torus", "Lion mane", (0, 0.02, 3.1),
-                       (2.7, 0.55, 2.7), "brown", root)
-        for dx in (-0.85, 0.85):
-            character_part("sphere", "Lion ear",
-                           (dx, -0.03, 4.0), (0.38, 0.32, 0.38),
-                           "yellow", root)
+        part(
+            "torus", name + " lion mane",
+            (0, 0.02, 0), (2.7, 0.55, 2.7),
+            "brown", head
+        )
 
     elif species == "elephant":
-        trunk = character_part("cylinder", "Elephant trunk",
-                               (0, -1.08, 2.6), (0.42, 0.42, 1.15),
-                               "grey", root)
+        trunk = part(
+            "cylinder", name + " trunk",
+            (0, -1.08, -0.48), (0.42, 0.42, 1.15),
+            "grey", head
+        )
         trunk.rotation_euler[0] = math.radians(72)
-        for dx in (-1.0, 1.0):
-            ear = character_part("sphere", "Elephant ear",
-                                 (dx, 0.0, 3.0), (0.9, 0.3, 1.0),
-                                 "grey", root)
-            ear.rotation_euler[1] = math.radians(-15 if dx < 0 else 15)
+        for dx in (-1, 1):
+            ear = part(
+                "sphere", name + " elephant ear",
+                (dx, 0, -0.05), (0.9, 0.3, 1.0),
+                "grey", head
+            )
+            ear.rotation_euler[1] = math.radians(
+                -15 if dx < 0 else 15
+            )
 
     elif species == "penguin":
-        character_part("sphere", "Penguin white face",
-                       (0, -0.77, 3.0), (0.85, 0.28, 1.0),
-                       "white", root)
-        character_part("cone", "Penguin beak",
-                       (0, -1.12, 2.95), (0.45, 0.45, 0.55),
-                       "orange", root)
+        part(
+            "sphere", name + " white face",
+            (0, -0.77, -0.15), (0.85, 0.28, 1.0),
+            "white", head
+        )
+        part(
+            "cone", name + " beak",
+            (0, -1.12, -0.24), (0.45, 0.45, 0.55),
+            "orange", head
+        )
 
     elif species == "frog":
         for dx in (-0.5, 0.5):
-            character_part("sphere", "Frog eye stalk",
-                           (dx, 0, 4.0), (0.23, 0.23, 0.6),
-                           "grass_light", root)
-            character_part("sphere", "Frog eye",
-                           (dx, -0.04, 4.35), (0.36, 0.36, 0.36),
-                           "white", root)
-            character_part("sphere", "Frog pupil",
-                           (dx, -0.35, 4.35), (0.14, 0.08, 0.18),
-                           "black", root)
+            part(
+                "sphere", name + " eye stalk",
+                (dx, 0, 0.9), (0.23, 0.23, 0.6),
+                "grass_light", head
+            )
+            part(
+                "sphere", name + " raised eye",
+                (dx, -0.04, 1.25), (0.36, 0.36, 0.36),
+                "white", head
+            )
+            part(
+                "sphere", name + " raised pupil",
+                (dx, -0.35, 1.25), (0.14, 0.08, 0.18),
+                "black", head
+            )
 
     elif species == "duck":
-        character_part("sphere", "Duck beak",
-                       (0, -1.0, 2.95), (0.58, 0.35, 0.25),
-                       "orange", root)
+        part(
+            "sphere", name + " duck beak",
+            (0, -1.0, -0.25), (0.58, 0.35, 0.25),
+            "orange", head
+        )
 
-    # Clothing: simple visible vest / jacket / dress-like tunic
-    clothing = {
-        "fox": "green",
-        "bear": "orange",
-        "rabbit": "purple",
-        "lion": "blue",
-        "elephant": "yellow",
-        "penguin": "red",
-        "frog": "purple",
-        "duck": "pink",
-    }.get(species, "blue")
-
-    character_part("cube", species + " clothing",
-                   (0, -0.02, 1.72), (1.45, 0.96, 0.82),
-                   clothing, root)
-
-    # Collar and small accessory
-    character_part("cube", "Character collar",
-                   (0, -0.53, 2.15), (0.95, 0.12, 0.16),
-                   "white", root)
-    character_part("sphere", "Character badge",
-                   (0.42, -0.57, 1.9), (0.22, 0.12, 0.22),
-                   "yellow", root)
+    # Nose for species with a normal muzzle.
+    if species not in ("duck", "penguin", "elephant", "frog"):
+        part(
+            "sphere", name + " nose",
+            (0, -1.18, -0.28), (0.18, 0.12, 0.12),
+            "black", head
+        )
 
     # Tail
-    if species in ("fox", "rabbit", "lion", "bear"):
-        tail = character_part("sphere", species + " tail",
-                              (0, 0.85, 1.55), (0.55, 1.2, 0.55),
-                              main_color, root)
+    if species in ("fox", "rabbit", "lion", "bear", "cat", "wolf"):
+        tail = part(
+            "sphere", name + " tail",
+            (0, 0.85, 1.55), (0.55, 1.2, 0.55),
+            body_color, root
+        )
         tail.rotation_euler[0] = math.radians(-25)
-        if species in ("fox", "rabbit"):
-            character_part("sphere", "Tail tip",
-                           (0, 1.75, 1.25), (0.42, 0.48, 0.42),
-                           "white", root)
+        if species in ("fox", "rabbit", "wolf"):
+            part(
+                "sphere", name + " tail tip",
+                (0, 1.75, 1.25), (0.42, 0.48, 0.42),
+                "white", root
+            )
 
-    # Arms and legs use pivot empties for animation.
-    limbs = {"arms": [], "legs": []}
+    # Articulated arms and legs.
+    arms = []
+    legs = []
+
     for side in (-1, 1):
-        arm_pivot = empty("Arm pivot", (scene_cx + x + side * 0.78, y, 2.25))
+        arm_pivot = empty(
+            name + " arm pivot",
+            (scene_cx + x + side * 0.78, y, 2.25)
+        )
         arm_pivot.parent = root
         arm_pivot.location = (side * 0.78, 0, 2.25)
-        arm = character_part("sphere", "Character arm",
-                             (side * 0.08, 0, -0.45),
-                             (0.38, 0.4, 1.05), main_color, arm_pivot)
-        hand = character_part("sphere", "Character hand",
-                              (side * 0.08, -0.02, -0.95),
-                              (0.38, 0.38, 0.36), belly_color, arm_pivot)
-        limbs["arms"].append(arm_pivot)
 
-        leg_pivot = empty("Leg pivot", (scene_cx + x + side * 0.42, y, 0.75))
+        part(
+            "sphere", name + " arm",
+            (side * 0.08, 0, -0.45), (0.38, 0.4, 1.05),
+            body_color, arm_pivot
+        )
+        part(
+            "sphere", name + " hand",
+            (side * 0.08, -0.02, -0.95), (0.38, 0.38, 0.36),
+            belly_color, arm_pivot
+        )
+        arms.append(arm_pivot)
+
+        leg_pivot = empty(
+            name + " leg pivot",
+            (scene_cx + x + side * 0.42, y, 0.75)
+        )
         leg_pivot.parent = root
         leg_pivot.location = (side * 0.42, 0, 0.75)
-        leg = character_part("cylinder", "Character leg",
-                             (0, 0, -0.32), (0.34, 0.34, 0.78),
-                             main_color, leg_pivot)
-        foot = character_part("sphere", "Character foot",
-                              (0, -0.22, -0.68), (0.52, 0.72, 0.28),
-                              "orange" if species in ("duck", "penguin") else "brown",
-                              leg_pivot)
-        limbs["legs"].append(leg_pivot)
 
-    # Optional name tag, placed behind the character's head
-    char_name = str(spec.get("name", ""))
-    if char_name:
-        add_text(char_name, (scene_cx + x - 0.8, y - 0.2, 5.0), 0.35, "white")
+        part(
+            "cylinder", name + " leg",
+            (0, 0, -0.32), (0.34, 0.34, 0.78),
+            body_color, leg_pivot
+        )
+        part(
+            "sphere", name + " foot",
+            (0, -0.22, -0.68), (0.52, 0.72, 0.28),
+            "orange" if species in ("duck", "penguin") else "brown",
+            leg_pivot
+        )
+        legs.append(leg_pivot)
 
-    return root, limbs
+    return {
+        "root": root,
+        "head": head,
+        "jaw": jaw_pivot,
+        "mouth": mouth,
+        "arms": arms,
+        "legs": legs,
+        "eyes": eye_objects,
+        "brows": brows,
+        "name": name,
+        "species": species,
+    }
 
 
-# ---------------------------------------------------------------------
+# ------------------------------------------------------------
 # CHARACTER ANIMATION
-# ---------------------------------------------------------------------
+# ------------------------------------------------------------
 
-def animate_character(root, limbs, spec, start, end):
-    action = str(spec.get("action", "idle")).lower()
-    start = max(1, int(start))
-    end = max(start + 1, int(end))
+def key_root_location(root, frame, x, z=0):
+    root.location = (x, root.location.y, z)
+    root.keyframe_insert(data_path="location", frame=frame)
 
-    start_loc = root.location.copy()
-    target_x = float(spec.get("to", spec.get("x", 0)))
-    scene_center = root.location.x - float(spec.get("x", 0))
-    finish_loc = Vector((scene_center + target_x, root.location.y, 0))
 
-    root.location = start_loc
+def animate_walk(character, start, end, running=False):
+    root = character["root"]
+    legs = character["legs"]
+    arms = character["arms"]
+
+    distance = max(0.01, end - start)
+    start_x = root.location.x
+    finish_x = start_x + float(
+        character.get("move_distance", 0)
+    )
+
+    root.location.x = start_x
     root.keyframe_insert(data_path="location", frame=start)
-
-    if action in ("walk", "hop", "dance", "swim"):
-        root.location = finish_loc
-    else:
-        root.location = start_loc
+    root.location.x = finish_x
     root.keyframe_insert(data_path="location", frame=end)
 
-    if action in ("walk", "hop", "dance", "swim"):
-        for i, pivot in enumerate(limbs["legs"]):
-            pivot.rotation_euler = (0, 0, 0)
-            pivot.keyframe_insert(data_path="rotation_euler", frame=start)
-            pivot.rotation_euler[1] = math.radians(28 if i == 0 else -28)
-            pivot.keyframe_insert(data_path="rotation_euler", frame=(start + end) // 2)
-            pivot.rotation_euler = (0, 0, 0)
-            pivot.keyframe_insert(data_path="rotation_euler", frame=end)
+    step = max(4, int(FPS * (0.22 if running else 0.36)))
+    amplitude = 0.65 if running else 0.48
 
-    if action in ("wave", "dance"):
-        arm = limbs["arms"][1]
-        arm.rotation_euler = (0, 0, 0)
-        arm.keyframe_insert(data_path="rotation_euler", frame=start)
-        arm.rotation_euler[1] = math.radians(-115)
-        arm.keyframe_insert(data_path="rotation_euler", frame=(start + end) // 2)
-        arm.rotation_euler[1] = math.radians(-65)
-        arm.keyframe_insert(data_path="rotation_euler", frame=end)
+    frame = start
+    phase = 0
+    while frame <= end:
+        angle = math.sin(phase) * amplitude
+        legs[0].rotation_euler[1] = angle
+        legs[1].rotation_euler[1] = -angle
+        legs[0].keyframe_insert(
+            data_path="rotation_euler", frame=frame
+        )
+        legs[1].keyframe_insert(
+            data_path="rotation_euler", frame=frame
+        )
 
-    if action == "hop":
-        root.location.z = 0
-        root.keyframe_insert(data_path="location", frame=start)
-        root.location.z = 0.8
-        root.keyframe_insert(data_path="location", frame=(start + end) // 2)
+        arms[0].rotation_euler[1] = -angle * 0.65
+        arms[1].rotation_euler[1] = angle * 0.65
+        arms[0].keyframe_insert(
+            data_path="rotation_euler", frame=frame
+        )
+        arms[1].keyframe_insert(
+            data_path="rotation_euler", frame=frame
+        )
+
+        frame += step
+        phase += math.pi / 2
+
+    for leg in legs:
+        leg.rotation_euler[1] = 0
+        leg.keyframe_insert(data_path="rotation_euler", frame=end)
+
+
+def animate_character(character, spec, start, end):
+    root = character["root"]
+    head = character["head"]
+    arms = character["arms"]
+    legs = character["legs"]
+
+    action = str(spec.get("action", "idle")).lower()
+    start = max(1, int(start))
+    end = max(start + 2, int(end))
+    middle = (start + end) // 2
+
+    root.keyframe_insert(data_path="location", frame=start)
+    root.keyframe_insert(data_path="rotation_euler", frame=start)
+
+    if action in ("walk", "walking", "run", "running"):
+        animate_walk(
+            character, start, end,
+            running=action in ("run", "running")
+        )
+
+    elif action in ("hop", "jump"):
+        for frame, height in (
+            (start, 0), (middle - 2, 0.9), (middle + 2, 0), (end, 0)
+        ):
+            root.location.z = height
+            root.keyframe_insert(data_path="location", frame=frame)
+
+        for leg in legs:
+            leg.rotation_euler[1] = math.radians(18)
+            leg.keyframe_insert(
+                data_path="rotation_euler", frame=middle
+            )
+            leg.rotation_euler[1] = 0
+            leg.keyframe_insert(data_path="rotation_euler", frame=end)
+
+    elif action in ("wave", "waving", "dance"):
+        arm = arms[1]
+        for frame, angle in (
+            (start, 0),
+            (middle - 3, math.radians(-115)),
+            (middle, math.radians(-65)),
+            (middle + 3, math.radians(-115)),
+            (end, math.radians(-65)),
+        ):
+            arm.rotation_euler[1] = angle
+            arm.keyframe_insert(
+                data_path="rotation_euler", frame=frame
+            )
+
+        if action == "dance":
+            for frame, angle in (
+                (start, math.radians(-12)),
+                (middle, math.radians(12)),
+                (end, 0),
+            ):
+                root.rotation_euler[2] = angle
+                root.keyframe_insert(
+                    data_path="rotation_euler", frame=frame
+                )
+
+    elif action in ("idle", "look", "talk", "listen"):
+        for frame, angle in (
+            (start, math.radians(-2)),
+            (middle, math.radians(2)),
+            (end, 0),
+        ):
+            head.rotation_euler[1] = angle
+            head.keyframe_insert(
+                data_path="rotation_euler", frame=frame
+            )
+
+    # Small body movement keeps idle characters from looking frozen.
+    if action not in ("walk", "walking", "run", "running", "hop", "jump"):
+        root.location.z = 0.04
+        root.keyframe_insert(data_path="location", frame=middle)
         root.location.z = 0
         root.keyframe_insert(data_path="location", frame=end)
 
-    if action == "dance":
-        root.rotation_euler[2] = math.radians(-10)
-        root.keyframe_insert(data_path="rotation_euler", frame=start)
-        root.rotation_euler[2] = math.radians(10)
-        root.keyframe_insert(data_path="rotation_euler", frame=(start + end) // 2)
-        root.rotation_euler[2] = 0
-        root.keyframe_insert(data_path="rotation_euler", frame=end)
 
-    if action == "swim":
-        root.location.z = 0.3
-        root.keyframe_insert(data_path="location", frame=(start + end) // 2)
+def animate_blink(character, start, end):
+    for eye, pupil in character["eyes"]:
+        original = eye.scale.copy()
+        duration = max(2, int(FPS * 0.12))
+        blink_frames = list(range(start + FPS, end, max(FPS * 2, 1)))
 
-    if action == "idle":
-        root.rotation_euler[2] = math.radians(-2)
-        root.keyframe_insert(data_path="rotation_euler", frame=start)
-        root.rotation_euler[2] = math.radians(2)
-        root.keyframe_insert(data_path="rotation_euler", frame=end)
+        for frame in blink_frames:
+            eye.scale.z = original.z
+            eye.keyframe_insert(data_path="scale", frame=frame)
+            eye.scale.z = original.z * 0.08
+            eye.keyframe_insert(
+                data_path="scale", frame=frame + duration // 2
+            )
+            eye.scale.z = original.z
+            eye.keyframe_insert(
+                data_path="scale", frame=frame + duration
+            )
 
+
+def animate_speech(character, event):
+    """
+    Animate a character's jaw during a dialogue event.
+
+    Uses timing and text length to create a speech-like opening pattern.
+    This is approximate dialogue lip movement, not phoneme-perfect lip-sync.
+    """
+    start = int(event.get("start_frame", 0))
+    end = int(event.get("end_frame", 0))
+
+    if start <= 0 or end <= start:
+        start = int(event.get("scene_start_frame", 1))
+        end = int(event.get("scene_end_frame", start + FPS))
+
+    start = max(1, start)
+    end = max(start + 2, end)
+
+    text = str(event.get("text", "")).strip()
+    syllable_estimate = max(2, len(text) // 4)
+    duration = end - start
+    step = max(2, int(duration / syllable_estimate))
+
+    jaw = character["jaw"]
+    head = character["head"]
+
+    jaw.rotation_euler[0] = 0
+    jaw.keyframe_insert(data_path="rotation_euler", frame=start)
+
+    frame = start
+    index = 0
+    while frame < end:
+        # Vary mouth opening to avoid a single repetitive motion.
+        opening = 0.10 + 0.20 * (
+            0.5 + 0.5 * math.sin(index * 2.15)
+        )
+        jaw.rotation_euler[0] = -opening
+        jaw.keyframe_insert(
+            data_path="rotation_euler", frame=frame
+        )
+
+        closed_frame = min(end, frame + max(1, step // 2))
+        jaw.rotation_euler[0] = 0
+        jaw.keyframe_insert(
+            data_path="rotation_euler", frame=closed_frame
+        )
+
+        frame += step
+        index += 1
+
+    jaw.rotation_euler[0] = 0
+    jaw.keyframe_insert(data_path="rotation_euler", frame=end)
+
+    # Subtle head nods while speaking.
+    head.rotation_euler[1] = 0
+    head.keyframe_insert(data_path="rotation_euler", frame=start)
+    head.rotation_euler[1] = math.radians(3)
+    head.keyframe_insert(
+        data_path="rotation_euler", frame=(start + end) // 2
+    )
+    head.rotation_euler[1] = 0
+    head.keyframe_insert(data_path="rotation_euler", frame=end)
+
+
+def animate_reaction(character, start, end):
+    head = character["head"]
+    root = character["root"]
+    middle = (start + end) // 2
+
+    head.rotation_euler[1] = math.radians(-4)
+    head.keyframe_insert(data_path="rotation_euler", frame=start)
+    head.rotation_euler[1] = math.radians(4)
+    head.keyframe_insert(data_path="rotation_euler", frame=middle)
+    head.rotation_euler[1] = 0
+    head.keyframe_insert(data_path="rotation_euler", frame=end)
+
+    root.location.z = 0.08
+    root.keyframe_insert(data_path="location", frame=middle)
+    root.location.z = 0
+    root.keyframe_insert(data_path="location", frame=end)
+
+
+# ------------------------------------------------------------
+# SPEECH EVENT MATCHING
+# ------------------------------------------------------------
+
+def event_speaker(event):
+    return str(
+        event.get("speaker", event.get("character", ""))
+    ).strip().lower()
+
+
+def animate_scene_speech(scene_spec, characters, scene_start, scene_end):
+    events = scene_spec.get("speech_events", [])
+
+    if not isinstance(events, list):
+        return
+
+    character_lookup = {
+        c["name"].strip().lower(): c for c in characters
+    }
+
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+
+        kind = str(event.get("kind", "dialogue")).lower()
+        if kind != "dialogue":
+            continue
+
+        speaker = event_speaker(event)
+        if not speaker:
+            continue
+
+        character = character_lookup.get(speaker)
+        if not character:
+            continue
+
+        # New controller provides absolute episode frame positions.
+        start = int(event.get("start_frame", 0))
+        end = int(event.get("end_frame", 0))
+
+        # Fallback for timelines containing scene-relative seconds.
+        if start <= 0 or end <= start:
+            start_sec = float(event.get("start_sec", 0))
+            end_sec = float(event.get("end_sec", 0))
+            start = scene_start + int(start_sec * FPS)
+            end = scene_start + int(end_sec * FPS)
+
+        start = max(scene_start, start)
+        end = min(scene_end, max(start + 2, end))
+
+        animate_speech(character, {
+            "start_frame": start,
+            "end_frame": end,
+            "text": event.get("text", ""),
+        })
+
+        # Other characters react while someone speaks.
+        for other in characters:
+            if other is not character:
+                animate_reaction(other, start, end)
+
+
+# ------------------------------------------------------------
+# ANIMATION CURVE SMOOTHING
+# ------------------------------------------------------------
 
 def smooth_animation():
-    # Blender 4.2.3 compatible: avoid relying on legacy Action.fcurves.
+    """
+    Works with Blender 4.2.3 without depending on legacy Action.fcurves.
+    """
     for obj in bpy.data.objects:
         animation = obj.animation_data
         if not animation or not animation.action:
             continue
+
         action = animation.action
         try:
-            for fcurve in action.fcurves:
-                for key in fcurve.keyframe_points:
-                    key.interpolation = "BEZIER"
-        except (AttributeError, TypeError):
-            # New layered actions may not expose legacy fcurves.
-            # Blender's default interpolation remains usable.
+            for curve in action.fcurves:
+                for point in curve.keyframe_points:
+                    point.interpolation = "BEZIER"
+        except (AttributeError, TypeError, RuntimeError):
+            # Blender 4.2 may use layered actions.
+            # Default interpolation remains valid if unavailable.
             pass
 
 
-# ---------------------------------------------------------------------
-# SCENE BUILD AND RENDER
-# ---------------------------------------------------------------------
+# ------------------------------------------------------------
+# RENDER CONFIGURATION
+# ------------------------------------------------------------
 
 def clear_scene():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
-    for datablocks in (bpy.data.meshes, bpy.data.curves, bpy.data.cameras,
-                       bpy.data.lights):
-        for block in list(datablocks):
+
+    for collection in (
+        bpy.data.meshes,
+        bpy.data.curves,
+        bpy.data.cameras,
+        bpy.data.lights,
+    ):
+        for block in list(collection):
             if block.users == 0:
-                datablocks.remove(block)
+                collection.remove(block)
 
 
 def configure_render():
     scene = bpy.context.scene
+
     try:
         scene.render.engine = ENGINE
     except (TypeError, ValueError):
-        scene.render.engine = "BLENDER_EEVEE_NEXT"
+        try:
+            scene.render.engine = "BLENDER_EEVEE_NEXT"
+        except (TypeError, ValueError):
+            scene.render.engine = "BLENDER_EEVEE"
 
     scene.render.resolution_x = WIDTH
     scene.render.resolution_y = HEIGHT
-    scene.render.resolution_percentage = RESOLUTION_SCALE
+    scene.render.resolution_percentage = SCALE
     scene.render.fps = FPS
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
+    scene.render.image_settings.color_depth = "8"
     scene.render.film_transparent = False
+    scene.render.use_file_extension = True
 
-    if hasattr(scene, "eevee"):
-        try:
-            scene.eevee.taa_render_samples = SAMPLES
-        except Exception:
-            pass
+    try:
+        scene.eevee.taa_render_samples = SAMPLES
+    except Exception:
+        pass
 
     scene.view_settings.view_transform = "Standard"
-    scene.view_settings.look = "Medium High Contrast"
-    scene.render.image_settings.color_depth = "8"
+    try:
+        scene.view_settings.look = "Medium High Contrast"
+    except Exception:
+        pass
 
     scene.render.filepath = os.path.join(OUTPUT_DIR, "frame_")
-    scene.render.use_file_extension = True
-    scene.render.film_transparent = False
 
+
+# ------------------------------------------------------------
+# MAIN
+# ------------------------------------------------------------
 
 def main():
     started = time.time()
+
+    print("ANIMAL_STORIES_SCENE_BUILD_START")
+    print("Blender version:", bpy.app.version_string)
+    print("Frames:", TOTAL_FRAMES, "FPS:", FPS)
+
     clear_scene()
     configure_render()
-    setup_world()
-    camera = setup_world_camera = bpy.context.scene.camera
+    camera = setup_world()
 
-    # Every timeline scene gets its own small world section. The camera
-    # travels between them, so backgrounds remain separate and readable.
     scene_spacing = 100.0
-    built_characters = 0
+    total_characters = 0
+    total_dialogue_events = 0
 
     for scene_number, scene_spec in enumerate(SCENES):
-        scene_index = int(scene_spec.get("index", scene_number))
-        start = int(scene_spec.get("start_frame", 1))
-        end = int(scene_spec.get("end_frame", start + FPS * 5))
-        if end <= start:
-            end = start + FPS * 4
+        scene_start = max(
+            1, int(scene_spec.get("start_frame", 1))
+        )
+        scene_end = int(
+            scene_spec.get(
+                "end_frame", scene_start + FPS * 5
+            )
+        )
+        if scene_end <= scene_start:
+            scene_end = scene_start + FPS * 4
 
         center_x = scene_number * scene_spacing
-        background = str(scene_spec.get("background", "village"))
-        build_background(center_x, background)
+        background = scene_spec.get("background", "village")
 
-        key_camera(camera, start, center_x)
-        key_camera(camera, end, center_x)
+        print(
+            "Building scene", scene_number + 1,
+            "background:", background,
+            "frames:", scene_start, "-", scene_end
+        )
+
+        build_background(center_x, background)
+        key_camera(camera, scene_start, center_x)
+        key_camera(camera, scene_end, center_x)
 
         actors = scene_spec.get("characters", [])
+        built = []
+
         for actor_spec in actors:
-            root, limbs = build_character(actor_spec, center_x, scene_index)
-            animate_character(root, limbs, actor_spec, start, end)
-            built_characters += 1
+            character = build_character(actor_spec, center_x)
+            animate_character(
+                character, actor_spec, scene_start, scene_end
+            )
+            animate_blink(character, scene_start, scene_end)
+            built.append(character)
+            total_characters += 1
+
+        animate_scene_speech(
+            scene_spec, built, scene_start, scene_end
+        )
+
+        for event in scene_spec.get("speech_events", []):
+            if isinstance(event, dict) and str(
+                event.get("kind", "")
+            ).lower() == "dialogue":
+                total_dialogue_events += 1
 
     scene = bpy.context.scene
     scene.frame_start = 1
     scene.frame_end = TOTAL_FRAMES
-    scene.render.filepath = os.path.join(OUTPUT_DIR, "frame_")
     scene.camera = camera
 
-    # Ensure the camera is framed toward the active village scene at each
-    # scene boundary. Use linear movement to avoid large camera overshoots.
     smooth_animation()
+
+    # Make camera movement predictable between scenes.
     scene.frame_set(1)
 
-    only_frames = os.environ.get("RENDER_ONLY_FRAMES", "").strip()
+    only_frames = os.environ.get(
+        "RENDER_ONLY_FRAMES", ""
+    ).strip()
+
     if only_frames:
-        frames = sorted({int(v.strip()) for v in only_frames.split(",") if v.strip()})
-        for frame in frames:
+        requested = sorted({
+            int(v.strip())
+            for v in only_frames.split(",")
+            if v.strip()
+        })
+
+        for frame in requested:
             if 1 <= frame <= TOTAL_FRAMES:
                 scene.frame_set(frame)
                 scene.render.filepath = os.path.join(
@@ -852,26 +1316,33 @@ def main():
                 )
                 bpy.ops.render.render(write_still=True)
     else:
-        scene.render.filepath = os.path.join(OUTPUT_DIR, "frame_")
+        scene.render.filepath = os.path.join(
+            OUTPUT_DIR, "frame_"
+        )
         bpy.ops.render.render(animation=True)
 
     elapsed = time.time() - started
+
     stats = {
         "blender_version": bpy.app.version_string,
         "fps": FPS,
         "total_frames": TOTAL_FRAMES,
         "resolution": [WIDTH, HEIGHT],
-        "resolution_scale": RESOLUTION_SCALE,
+        "resolution_scale": SCALE,
         "scene_count": len(SCENES),
-        "character_count": built_characters,
+        "character_count": total_characters,
+        "dialogue_event_count": total_dialogue_events,
         "render_seconds": round(elapsed, 2),
         "background_music": False,
         "output_dir": os.path.abspath(OUTPUT_DIR),
     }
 
-    stats_path = os.path.join(os.path.dirname(OUTPUT_DIR), "blender_stats.json")
-    with open(stats_path, "w", encoding="utf-8") as handle:
-        json.dump(stats, handle, indent=2)
+    stats_path = os.path.join(
+        os.path.dirname(OUTPUT_DIR),
+        "blender_stats.json"
+    )
+    with open(stats_path, "w", encoding="utf-8") as f:
+        json.dump(stats, f, indent=2)
 
     print("ANIMAL_STORIES_RENDER_COMPLETE")
     print(json.dumps(stats, indent=2))
