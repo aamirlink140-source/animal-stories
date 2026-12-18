@@ -14,6 +14,44 @@
     "resolution_scale": 67,
     "render_fps": 24
   },
+  "world": {
+    "type": "animal_village",
+    "theme": "original_anthropomorphic_animal_civilization",
+    "style": "cinematic_colorful_detailed_3d",
+    "main_environment": "beautiful_animal_village",
+    "locations": [
+      "village_square",
+      "animal_houses",
+      "marketplace",
+      "bakery",
+      "school",
+      "hospital",
+      "restaurant",
+      "village_park",
+      "playground",
+      "farm",
+      "forest",
+      "river",
+      "waterfall",
+      "village_bridge"
+    ],
+    "environment_detail": "detailed_buildings_furniture_roads_gardens_trees_and_lighting"
+  },
+  "characters": {
+    "consistent_identity": true,
+    "anthropomorphic": true,
+    "english_dialogue": true,
+    "expressive_faces": true,
+    "natural_body_animation": true
+  },
+  "audio": {
+    "narration": true,
+    "character_dialogue": true,
+    "sound_effects": true,
+    "background_music": false,
+    "narration_volume": 1.0,
+    "sfx_volume": 0.35
+  },
   "tts": {
     "backend": "auto",
     "edge_voice": "en-US-AnaNeural",
@@ -28,13 +66,9 @@
     "tail_sec": 1.0,
     "min_scene_sec": 4.0
   },
-  "audio": {
-    "narration_volume": 1.0,
-    "sfx_volume": 0.35
-  },
   "blender": {
     "version": "4.2.3"
   },
-  "intro": "Welcome to {channel}! Today's animal story is: {title}.",
-  "outro": "That's all for today! See you tomorrow for a brand new animal story. Bye bye!"
+  "intro": "Welcome to {channel}! Today's animal village adventure is: {title}.",
+  "outro": "That's all for today! See you tomorrow for another animal village adventure. Bye bye!"
 }
