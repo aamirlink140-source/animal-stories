@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 """
 Animal Stories - Cinematic Episode Production Controller
@@ -321,15 +320,72 @@ def make_thumbnail(mp4, destination, title, work):
 
 
 def get_frame_numbers(folder):
+    """Return all valid numeric frame numbers in the frames folder."""
     numbers = set()
 
     for frame in folder.glob("frame_*.png"):
-        try:
-            numbers.add(int(frame.stem.split("_")[-1]))
-        except ValueError:
-            continue
+        suffix = frame.stem.split("_")[-1]
+
+        if suffix.isdigit():
+            numbers.add(int(suffix))
 
     return numbers
+
+
+def get_ffmpeg_frame_pattern(folder, expected_total):
+    """
+    Detect the actual zero-padding used by Blender frame filenames.
+
+    Supports names such as:
+        frame_0001.png
+        frame_00001.png
+        frame_000001.png
+
+    Verifies that every expected frame exists before encoding.
+    """
+    first_frame = None
+
+    for frame in folder.glob("frame_*.png"):
+        suffix = frame.stem.split("_")[-1]
+
+        if suffix.isdigit() and int(suffix) == 1:
+            first_frame = frame
+            break
+
+    if first_frame is None:
+        raise SystemExit(
+            f"Cannot find the first rendered frame in: {folder}"
+        )
+
+    suffix = first_frame.stem.split("_")[-1]
+    padding = len(suffix)
+
+    frame_pattern = f"frame_%0{padding}d.png"
+    missing = []
+
+    for number in range(1, expected_total + 1):
+        expected_file = folder / f"frame_{number:0{padding}d}.png"
+
+        if not expected_file.is_file():
+            missing.append(number)
+
+            if len(missing) >= 20:
+                break
+
+    if missing:
+        raise SystemExit(
+            "Frame sequence is incomplete or filenames use inconsistent "
+            f"padding. Missing frame numbers: {missing}. "
+            f"Detected filename format: {first_frame.name}"
+        )
+
+    print(
+        f"Detected Blender frame format: {first_frame.name}",
+        flush=True
+    )
+    print(f"FFmpeg input pattern: {frame_pattern}", flush=True)
+
+    return folder / frame_pattern
 
 
 def render_frames(blender, timeline, frames, work, engine):
@@ -882,11 +938,24 @@ def main():
         frame_numbers = get_frame_numbers(frames)
         print(f"Verified frames: {len(frame_numbers)}/{total_frames}")
 
+        if not set(range(1, total_frames + 1)).issubset(frame_numbers):
+            raise SystemExit(
+                "Not all rendered frames are available. "
+                "MP4 encoding has been stopped."
+            )
+
     with Stage("6. MP4 encoding"):
         mp4 = out / f"{sid}.mp4"
 
         if mp4.exists():
             mp4.unlink()
+
+        # FIX: Detect the real Blender frame filename format.
+        # This avoids the old hardcoded frame_%05d.png failure.
+        frame_input = get_ffmpeg_frame_pattern(frames, total_frames)
+
+        if not audio_path.is_file():
+            raise SystemExit(f"Audio mix file is missing: {audio_path}")
 
         ffmpeg_command = [
             "ffmpeg",
@@ -897,7 +966,7 @@ def main():
             "-filter_threads", "1",
             "-framerate", str(render_fps),
             "-start_number", "1",
-            "-i", str(frames / "frame_%05d.png"),
+            "-i", str(frame_input),
             "-i", str(audio_path),
             "-vf",
             f"scale={video['width']}:{video['height']}:flags=fast_bilinear,setsar=1",
