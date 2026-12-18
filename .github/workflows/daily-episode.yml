@@ -1,64 +1,208 @@
+
 name: Daily animal episode
 
 on:
   schedule:
-    - cron: "0 3 * * *"        # every day 03:00 UTC (GitHub can delay scheduled runs a little)
+    - cron: "0 3 * * *"
+
   workflow_dispatch:
     inputs:
-      render_fps: {description: "Frames rendered per second (12 = faster)", default: "12"}
+      render_fps:
+        description: "Render FPS (12 for faster testing, 24 for production)"
+        required: true
+        default: "12"
+        type: choice
+        options:
+          - "12"
+          - "24"
 
 permissions:
-  contents: write              # needed to save the story and publish the Release
+  contents: write
 
 concurrency:
-  group: daily-episode         # never run two renders at once
+  group: daily-episode
   cancel-in-progress: false
 
 jobs:
   episode:
-    runs-on: ubuntu-latest     # standard runner = free for public repos
-    timeout-minutes: 345       # GitHub's hard limit is 360
+    name: Generate and publish animal-village episode
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+
     steps:
-      - name: Free-tier guard (public repos only)
+      - name: Protect GitHub Free allowance
         if: ${{ github.event.repository.private }}
         run: |
-          echo "::error::This repo is private. Daily renders would use up the free minutes. Make the repo public (Settings > General > Danger Zone)."
+          echo "::error::Rendering is blocked for private repositories to protect the free Actions allowance."
+          echo "No repository visibility changes will be made automatically."
           exit 1
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.11", cache: pip}
-      - name: System packages
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg espeak-ng xvfb libgl1 libegl1 libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 libgl1-mesa-dri
-      - uses: actions/cache@v4
-        with: {path: tools, key: blender-4.2.3-linux}
-      - run: pip install -r requirements.txt
-      - run: python scripts/detect_blender.py --install
-      - name: Write today's story and make the episode
-        run: >
-          xvfb-run -a -s "-screen 0 1920x1080x24"
-          python scripts/daily.py --render-fps ${{ github.event.inputs.render_fps || '12' }}
-      - name: Save the story (so facts are not repeated)
+          sudo apt-get install -y \
+            ffmpeg \
+            espeak-ng \
+            xvfb \
+            libgl1 \
+            libegl1 \
+            libxi6 \
+            libxrender1 \
+            libxkbcommon0 \
+            libsm6 \
+            libxxf86vm1 \
+            libxfixes3 \
+            libgl1-mesa-dri
+
+      - name: Cache Blender
+        uses: actions/cache@v4
+        with:
+          path: tools
+          key: blender-4.2.3-linux-x64
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Find or install Blender 4.2.3
+        run: |
+          python scripts/detect_blender.py --install --version 4.2.3
+
+      - name: Select render FPS
+        id: render
+        shell: bash
+        run: |
+          FPS="${{ github.event.inputs.render_fps || '12' }}"
+
+          if [[ "$FPS" != "12" && "$FPS" != "24" ]]; then
+            echo "::error::Invalid render FPS: $FPS"
+            exit 1
+          fi
+
+          echo "fps=$FPS" >> "$GITHUB_OUTPUT"
+          echo "Rendering at $FPS FPS."
+
+      - name: Generate story and render episode
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" \
+            python scripts/daily.py \
+            --render-fps "${{ steps.render.outputs.fps }}"
+
+      - name: Find and verify finished episode
+        id: output
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path("output")
+
+          metadata_files = list(root.glob("*/metadata.json"))
+
+          if not metadata_files:
+              raise SystemExit("ERROR: No episode metadata.json found.")
+
+          metadata_files.sort(
+              key=lambda path: path.stat().st_mtime,
+              reverse=True
+          )
+
+          metadata_path = metadata_files[0]
+          folder = metadata_path.parent
+
+          with metadata_path.open(encoding="utf-8") as file:
+              metadata = json.load(file)
+
+          mp4_files = list(folder.glob("*.mp4"))
+
+          required = [
+              folder / "thumbnail.jpg",
+              folder / "captions.srt",
+              folder / "report.md",
+          ]
+
+          if len(mp4_files) != 1:
+              raise SystemExit(
+                  f"ERROR: Expected one MP4, found {len(mp4_files)}."
+              )
+
+          missing = [str(path) for path in required if not path.is_file()]
+
+          if missing:
+              raise SystemExit(
+                  "ERROR: Missing release files: " + ", ".join(missing)
+              )
+
+          if mp4_files[0].stat().st_size == 0:
+              raise SystemExit("ERROR: MP4 file is empty.")
+
+          if not metadata.get("title"):
+              raise SystemExit("ERROR: Episode title is missing.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"folder={folder.as_posix()}\n")
+              output.write(f"video={mp4_files[0].as_posix()}\n")
+              output.write(f"title={metadata['title']}\n")
+
+          print("Verified episode:", metadata["title"])
+          print("Video:", mp4_files[0])
+          PY
+
+      - name: Save generated story
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add stories/auto
-          git diff --cached --quiet || (git commit -m "Add story $(date +%F)" && git push)
-      - name: Publish video to a Release (easy download)
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Add daily animal village story"
+            git push
+          else
+            echo "No new story changes to commit."
+          fi
+
+      - name: Publish episode to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          D=$(ls -d output/*/ | head -1)
-          TITLE=$(python -c "import json,sys;print(json.load(open('${D}metadata.json'))['title'])")
-          gh release create "episode-$(date +%F)-${{ github.run_number }}" ${D}*.mp4 ${D}thumbnail.jpg ${D}captions.srt ${D}metadata.json ${D}report.md \
-            --title "$TITLE" --notes "Download the .mp4 and thumbnail.jpg, then upload to YouTube. Title, description and tags are in metadata.json."
-      - uses: actions/upload-artifact@v4
+          FOLDER="${{ steps.output.outputs.folder }}"
+          VIDEO="${{ steps.output.outputs.video }}"
+          TITLE="${{ steps.output.outputs.title }}"
+          TAG="episode-$(date -u +%Y-%m-%d)-${{ github.run_number }}"
+
+          gh release create "$TAG" \
+            "$VIDEO" \
+            "$FOLDER/thumbnail.jpg" \
+            "$FOLDER/captions.srt" \
+            "$FOLDER/metadata.json" \
+            "$FOLDER/report.md" \
+            --title "$TITLE" \
+            --notes "Original animal-village episode. Download the MP4 to watch and upload manually to YouTube. Metadata and captions are included."
+
+      - name: Save production reports
         if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: report-${{ github.run_number }}
+          name: episode-report-${{ github.run_number }}
           path: |
             output/*/report.md
             output/*/report.json
             output/*/work/blender.log
-          retention-days: 1
+          if-no-files-found: warn
+          retention-days: 3
