@@ -543,6 +543,22 @@ def animate_walk(character, start, end, distance, running=False):
 # GESTURES
 # --------------------------------------------------
 
+def safe_keyframes(start, end, pairs):
+    """Clamp gesture keyframes to the active scene range."""
+    if end <= start:
+        return [(start, pairs[0][1])]
+    result = []
+    for offset_frame, value in pairs:
+        frame = max(start, min(end, int(offset_frame)))
+        if result and frame == result[-1][0]:
+            result[-1] = (frame, value)
+        else:
+            result.append((frame, value))
+    if result[-1][0] != end:
+        result.append((end, pairs[-1][1]))
+    return result
+
+
 def animate_gesture(character, start, end, action):
     head = character["head"]
     arms = character["arms"]
@@ -551,37 +567,37 @@ def animate_gesture(character, start, end, action):
     if action in ("wave", "waving", "greet", "greeting"):
         arm = arms[1]
 
-        for frame, angle in [
+        for frame, angle in safe_keyframes(start, end, [
             (start, 0),
             (start + 4, -1.1),
             (start + 8, -0.35),
             (start + 12, -1.1),
             (end, 0),
-        ]:
+        ]):
             arm.rotation_euler.x = angle
             arm.keyframe_insert(
                 "rotation_euler", frame=frame
             )
 
     elif action in ("nod", "nodding"):
-        for frame, angle in [
+        for frame, angle in safe_keyframes(start, end, [
             (start, 0),
             (start + 5, 0.28),
             (start + 10, -0.1),
             (end, 0),
-        ]:
+        ]):
             head.rotation_euler.x = angle
             head.keyframe_insert(
                 "rotation_euler", frame=frame
             )
 
     elif action in ("hop", "jump", "hopping"):
-        for frame, height in [
+        for frame, height in safe_keyframes(start, end, [
             (start, 0),
             (start + 4, 0.8),
             (start + 8, 0),
             (end, 0),
-        ]:
+        ]):
             root.location.z = height
             root.keyframe_insert(
                 "location", frame=frame
@@ -648,12 +664,12 @@ def animate_speech(character, start, end, dialogue=""):
 def animate_reaction(character, start, end):
     head = character["head"]
 
-    for frame, angle in [
+    for frame, angle in safe_keyframes(start, end, [
         (start, 0),
         (start + 5, 0.12),
         (start + 10, -0.10),
         (end, 0),
-    ]:
+    ]):
         head.rotation_euler.x = angle
         head.keyframe_insert(
             "rotation_euler", frame=frame
@@ -796,6 +812,43 @@ def aim_camera(camera, target):
     ).to_euler()
 
 
+def camera_shot_for_scene(data):
+    """Frame the cast for each scene, with optional timeline overrides."""
+    specs = get_character_specs(data)
+    xs, ys = [], []
+    for spec in specs:
+        try:
+            x = float(spec.get("x", 0))
+            destination = float(spec.get("to", x))
+            xs.extend((x, destination))
+            ys.append(float(spec.get("y", -1.5)))
+        except (TypeError, ValueError):
+            continue
+
+    if not xs:
+        return Vector((0, -22, 9)), Vector((0, 0, 1.5)), 38.0
+
+    spread = max(2.0, max(xs) - min(xs))
+    center_x = (min(xs) + max(xs)) / 2.0
+    center_y = sum(ys) / len(ys) if ys else -1.5
+    cfg = data.get("camera", {})
+    if not isinstance(cfg, dict):
+        cfg = {}
+    target = Vector((
+        float(cfg.get("target_x", center_x)),
+        float(cfg.get("target_y", center_y)),
+        float(cfg.get("target_z", 1.65)),
+    ))
+    distance = max(13.0, min(27.0, 13.0 + spread * 1.15))
+    location = Vector((
+        float(cfg.get("x", center_x + 1.5)),
+        float(cfg.get("y", center_y - distance)),
+        float(cfg.get("z", 7.0 + spread * 0.18)),
+    ))
+    lens = float(cfg.get("lens", max(32.0, min(48.0, 44.0 - spread * 0.45))))
+    return location, target, lens
+
+
 bpy.ops.object.camera_add(location=(0, -22, 9))
 camera = bpy.context.object
 camera.name = "Cinematic Camera"
@@ -828,26 +881,34 @@ fill_light.data.size = 8
 
 ranges = []
 
-for scene_data in SCENES:
+for scene_index, scene_data in enumerate(SCENES):
     start, end = animate_scene(scene_data)
     ranges.append((start, end))
 
-    camera.keyframe_insert(
-        "location", frame=start
-    )
-    camera.keyframe_insert(
-        "rotation_euler", frame=start
-    )
+    shot_location, shot_target, shot_lens = camera_shot_for_scene(scene_data)
+    camera.location = shot_location
+    aim_camera(camera, shot_target)
+    camera.data.lens = shot_lens
+    camera.keyframe_insert("location", frame=start)
+    camera.keyframe_insert("rotation_euler", frame=start)
+    camera.data.keyframe_insert("lens", frame=start)
 
-    camera.keyframe_insert(
-        "location", frame=end
-    )
-    camera.keyframe_insert(
-        "rotation_euler", frame=end
-    )
+    # Hold the framing through the scene; the next scene eases to its shot.
+    camera.keyframe_insert("location", frame=end)
+    camera.keyframe_insert("rotation_euler", frame=end)
+    camera.data.keyframe_insert("lens", frame=end)
 
 if TOTAL_FRAMES <= 0:
     TOTAL_FRAMES = max(end for _, end in ranges)
+else:
+    latest_scene_frame = max(end for _, end in ranges)
+    if TOTAL_FRAMES < latest_scene_frame:
+        print(
+            "WARNING: total_frames was shorter than the scene timeline; "
+            f"extending render to frame {latest_scene_frame}.",
+            flush=True
+        )
+        TOTAL_FRAMES = latest_scene_frame
 
 scene.frame_start = 1
 scene.frame_end = TOTAL_FRAMES
@@ -894,6 +955,8 @@ def write_stats(rendered, skipped, seconds, stopped_early):
         "skipped_existing": skipped,
         "render_seconds": round(seconds, 1),
         "stopped_early": stopped_early,
+        "scene_ranges": [[int(a), int(b)] for a, b in ranges],
+        "blender_version": bpy.app.version_string,
     }
 
     try:
