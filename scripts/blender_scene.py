@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 """
 Animal Stories - Animated Animal Village Scene Builder
@@ -6,13 +5,30 @@ Blender 4.2.3 compatible.
 Original animal characters, village environments, walking,
 dialogue jaw movement, reactions, gestures and blinking.
 No background music.
+
+FIX NOTES
+- Render resolution now uses the "scale" value from the timeline
+  (it was hard-coded to 100%, so config resolution_scale was ignored).
+- Render samples and engine now come from the timeline
+  (samples were hard-coded to 32).
+- Frames are rendered one at a time, named frame_00001.png (5 digits),
+  and frames that already exist are skipped, so cached frames let a
+  later run resume instead of starting over.
+- Each frame is written to a temporary file and renamed, so a killed
+  run never leaves a half-written PNG behind.
+- Progress with elapsed time and ETA is printed every 10 frames.
+- Characters are only visible during their own scene (before, every
+  scene's characters stood in the shot at the same time).
+- Optional time budget: set env var RENDER_BUDGET_SEC to stop cleanly.
 """
 
 import bpy
+import os
 import sys
 import json
 import math
 import random
+import time
 from pathlib import Path
 from mathutils import Vector
 
@@ -44,6 +60,10 @@ HEIGHT = int(TIMELINE.get("height", 720))
 TOTAL_FRAMES = int(TIMELINE.get("total_frames", 0))
 SCENES = TIMELINE.get("scenes", [])
 
+ENGINE_NAME = str(TIMELINE.get("engine", "eevee")).lower()
+SAMPLES = max(1, int(TIMELINE.get("samples", 8)))
+SCALE_PERCENT = max(10, min(100, int(TIMELINE.get("scale", 100))))
+
 if not SCENES:
     raise RuntimeError("No scenes found in timeline.")
 
@@ -56,23 +76,41 @@ bpy.ops.object.delete(use_global=False)
 
 scene = bpy.context.scene
 
-try:
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
-except Exception:
-    scene.render.engine = "BLENDER_EEVEE"
 
-try:
-    scene.eevee.taa_render_samples = 32
-except Exception:
-    pass
+def try_set(target, name, value):
+    try:
+        setattr(target, name, value)
+    except Exception:
+        pass
+
+
+if ENGINE_NAME == "workbench":
+    scene.render.engine = "BLENDER_WORKBENCH"
+elif ENGINE_NAME == "cycles":
+    scene.render.engine = "CYCLES"
+    try_set(scene.cycles, "device", "CPU")
+    try_set(scene.cycles, "samples", SAMPLES)
+else:
+    try:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    except Exception:
+        scene.render.engine = "BLENDER_EEVEE"
+
+    # Keep Eevee cheap: software rendering on a CI runner is slow.
+    try_set(scene.eevee, "taa_render_samples", SAMPLES)
+    try_set(scene.eevee, "use_raytracing", False)
+    try_set(scene.eevee, "shadow_ray_count", 1)
+    try_set(scene.eevee, "shadow_step_count", 4)
 
 scene.render.resolution_x = WIDTH
 scene.render.resolution_y = HEIGHT
-scene.render.resolution_percentage = 100
+scene.render.resolution_percentage = SCALE_PERCENT
 scene.render.fps = FPS
 scene.render.image_settings.file_format = "PNG"
-scene.render.image_settings.color_mode = "RGBA"
-scene.render.filepath = str(OUTPUT_DIR / "frame_")
+scene.render.image_settings.color_mode = "RGB"
+scene.render.use_overwrite = True
+scene.render.use_file_extension = True
+scene.render.filepath = str(OUTPUT_DIR / "_tmp_render")
 
 try:
     scene.view_settings.view_transform = "AgX"
@@ -443,6 +481,26 @@ def make_character(name, species, x, y):
 
 
 # --------------------------------------------------
+# VISIBILITY (character only exists during its scene)
+# --------------------------------------------------
+
+def set_visibility(character, start, end):
+    objects = [character["root"]] + list(
+        character["root"].children_recursive
+    )
+
+    for obj in objects:
+        obj.hide_render = True
+        obj.keyframe_insert("hide_render", frame=0)
+
+        obj.hide_render = False
+        obj.keyframe_insert("hide_render", frame=start)
+
+        obj.hide_render = True
+        obj.keyframe_insert("hide_render", frame=end + 1)
+
+
+# --------------------------------------------------
 # WALKING AND RUNNING
 # --------------------------------------------------
 
@@ -674,6 +732,7 @@ def animate_scene(data):
             )
 
         animate_blink(character, start, end)
+        set_visibility(character, start, end)
 
     events = data.get("speech_events", [])
 
@@ -806,6 +865,12 @@ for obj in bpy.data.objects:
 
     try:
         for curve in animation.action.fcurves:
+            if curve.data_path == "hide_render":
+                # Visibility must switch instantly, never blend.
+                for point in curve.keyframe_points:
+                    point.interpolation = "CONSTANT"
+                continue
+
             for point in curve.keyframe_points:
                 point.interpolation = "BEZIER"
     except Exception:
@@ -814,25 +879,110 @@ for obj in bpy.data.objects:
         pass
 
 # --------------------------------------------------
-# RENDER
+# RENDER (one frame at a time, resumable)
 # --------------------------------------------------
 
-scene.render.filepath = str(
-    OUTPUT_DIR / "frame_"
+def write_stats(rendered, skipped, seconds, stopped_early):
+    stats = {
+        "engine": ENGINE_NAME,
+        "samples": SAMPLES,
+        "resolution_percent": SCALE_PERCENT,
+        "output_width": int(WIDTH * SCALE_PERCENT / 100),
+        "output_height": int(HEIGHT * SCALE_PERCENT / 100),
+        "total_frames": TOTAL_FRAMES,
+        "rendered_this_run": rendered,
+        "skipped_existing": skipped,
+        "render_seconds": round(seconds, 1),
+        "stopped_early": stopped_early,
+    }
+
+    try:
+        stats_path = OUTPUT_DIR.parent / "blender_stats.json"
+        with open(stats_path, "w", encoding="utf-8") as file:
+            json.dump(stats, file, indent=2)
+    except Exception as error:
+        print("Could not write render stats:", error, flush=True)
+
+
+BUDGET_SECONDS = 0.0
+try:
+    BUDGET_SECONDS = float(os.environ.get("RENDER_BUDGET_SEC", "0") or 0)
+except ValueError:
+    BUDGET_SECONDS = 0.0
+
+print("===================================", flush=True)
+print("ANIMAL STORIES SCENE READY", flush=True)
+print("Blender:", bpy.app.version_string, flush=True)
+print("Engine:", scene.render.engine, flush=True)
+print("Samples:", SAMPLES, flush=True)
+print("FPS:", FPS, flush=True)
+print(
+    "Resolution:", WIDTH, "x", HEIGHT,
+    "at", SCALE_PERCENT, "percent", flush=True
 )
+print("Frames:", TOTAL_FRAMES, flush=True)
+print("Scenes:", len(SCENES), flush=True)
+print("Existing frames are skipped (resume enabled)", flush=True)
+print("No background music", flush=True)
+print("Rendering frames to:", OUTPUT_DIR, flush=True)
+print("===================================", flush=True)
 
-print("===================================")
-print("ANIMAL STORIES SCENE READY")
-print("Blender:", bpy.app.version_string)
-print("FPS:", FPS)
-print("Resolution:", WIDTH, "x", HEIGHT)
-print("Frames:", TOTAL_FRAMES)
-print("Scenes:", len(SCENES))
-print("Walking destination movement enabled")
-print("Dialogue jaw animation enabled")
-print("Character reactions enabled")
-print("No background music")
-print("Rendering frames to:", OUTPUT_DIR)
-print("===================================")
+TEMP_BASE = OUTPUT_DIR / "_tmp_render"
+TEMP_FILE = OUTPUT_DIR / "_tmp_render.png"
 
-bpy.ops.render.render(animation=True)
+if TEMP_FILE.exists():
+    TEMP_FILE.unlink()
+
+started = time.time()
+rendered = 0
+skipped = 0
+stopped_early = False
+
+for frame in range(1, TOTAL_FRAMES + 1):
+    target = OUTPUT_DIR / f"frame_{frame:05d}.png"
+
+    if target.exists() and target.stat().st_size > 0:
+        skipped += 1
+        continue
+
+    if BUDGET_SECONDS and (time.time() - started) > BUDGET_SECONDS:
+        stopped_early = True
+        print(
+            f"Time budget of {BUDGET_SECONDS:.0f}s reached. "
+            f"Stopping cleanly at frame {frame}.",
+            flush=True
+        )
+        break
+
+    scene.frame_set(frame)
+    scene.render.filepath = str(TEMP_BASE)
+    bpy.ops.render.render(write_still=True)
+
+    if not TEMP_FILE.exists():
+        raise RuntimeError(f"Blender did not write frame {frame}")
+
+    os.replace(str(TEMP_FILE), str(target))
+    rendered += 1
+
+    if rendered == 1 or rendered % 10 == 0:
+        elapsed = time.time() - started
+        per_frame = elapsed / rendered
+        remaining = TOTAL_FRAMES - skipped - rendered
+        eta_minutes = per_frame * remaining / 60
+
+        print(
+            f"Frame {frame}/{TOTAL_FRAMES} | "
+            f"rendered {rendered}, skipped {skipped} | "
+            f"{per_frame:.1f}s per frame | "
+            f"about {eta_minutes:.0f} min left",
+            flush=True
+        )
+
+total_seconds = time.time() - started
+write_stats(rendered, skipped, total_seconds, stopped_early)
+
+print(
+    f"Render finished: {rendered} new frames, "
+    f"{skipped} reused, {total_seconds / 60:.1f} min.",
+    flush=True
+)
