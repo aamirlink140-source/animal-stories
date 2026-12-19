@@ -46,19 +46,37 @@ ACTIONS = {
 }
 
 BACKGROUNDS = {
-    "village", "animal_village", "village_square",
-    "village_market", "marketplace", "market",
-    "bakery", "school", "hospital", "restaurant",
-    "park", "playground", "farm", "forest",
-    "river", "waterfall", "bridge", "forest_village",
-    "savanna", "ocean", "arctic", "jungle"
+    "village",
+    "animal_village",
+    "village_square",
+    "village_market",
+    "marketplace",
+    "market",
+    "bakery",
+    "school",
+    "hospital",
+    "restaurant",
+    "park",
+    "village_park",
+    "playground",
+    "farm",
+    "forest",
+    "river",
+    "waterfall",
+    "bridge",
+    "forest_village",
+    "savanna",
+    "ocean",
+    "arctic",
+    "jungle"
 }
 
 BACKGROUND_ALIASES = {
     "marketplace": "village_market",
     "market": "village_market",
     "animal_village": "village",
-    "forest_village": "village"
+    "forest_village": "village",
+    "village_park": "park"
 }
 
 
