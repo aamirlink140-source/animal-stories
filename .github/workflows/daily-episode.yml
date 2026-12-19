@@ -1,3 +1,4 @@
+
 name: Daily animal episode
 
 on:
@@ -124,7 +125,6 @@ jobs:
           from pathlib import Path
 
           root = Path("output")
-
           metadata_files = list(root.glob("*/metadata.json"))
 
           if not metadata_files:
@@ -177,18 +177,35 @@ jobs:
           PY
 
       - name: Save generated story
+        shell: bash
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add stories/auto
 
-          if ! git diff --cached --quiet; then
-            git commit -m "Add daily animal village story"
-            git push
-          else
+          if git diff --cached --quiet; then
             echo "No new story changes to commit."
+          else
+            git commit -m "Add daily animal village story"
+
+            for attempt in 1 2 3; do
+              echo "Git synchronization attempt $attempt"
+
+              git fetch origin main
+              git rebase origin/main
+
+              if git push origin HEAD:main; then
+                echo "Story successfully pushed to GitHub."
+                exit 0
+              fi
+
+              echo "Push failed. Will retry synchronization."
+              sleep 3
+            done
+
+            echo "::error::Could not push story after three attempts."
+            exit 1
           fi
 
       - name: Publish episode to GitHub Release
