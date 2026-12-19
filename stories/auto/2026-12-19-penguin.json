@@ -1,0 +1,304 @@
+{
+  "story_version": 2,
+  "title": "The Great Bakery Surprise | Pip and Friends",
+  "date": "2026-12-19",
+  "summary": "Pip the penguin and Freddie the frog enjoy a new adventure in their animal village. Helping others makes a community stronger.",
+  "facts": [
+    "The Great Bakery Surprise"
+  ],
+  "auto": true,
+  "world": "original_animal_village",
+  "language": "English",
+  "background_music": false,
+  "character_bible": {
+    "fox": {
+      "species": "fox",
+      "name": "Finn",
+      "appearance": "orange-red fur, cream muzzle, white tail tip",
+      "clothes": "green village jacket and brown boots",
+      "personality": "curious, clever and adventurous",
+      "voice": "fox"
+    },
+    "elephant": {
+      "species": "elephant",
+      "name": "Ellie",
+      "appearance": "soft grey skin, large friendly ears",
+      "clothes": "yellow dress and blue scarf",
+      "personality": "kind, thoughtful and helpful",
+      "voice": "elephant"
+    },
+    "penguin": {
+      "species": "penguin",
+      "name": "Pip",
+      "appearance": "black and white feathers, orange beak",
+      "clothes": "red winter vest and little blue cap",
+      "personality": "cheerful, brave and funny",
+      "voice": "penguin"
+    },
+    "frog": {
+      "species": "frog",
+      "name": "Freddie",
+      "appearance": "bright green skin and big friendly eyes",
+      "clothes": "purple waistcoat and small satchel",
+      "personality": "energetic, playful and imaginative",
+      "voice": "frog"
+    },
+    "duck": {
+      "species": "duck",
+      "name": "Daisy",
+      "appearance": "golden yellow feathers and orange beak",
+      "clothes": "pink scarf and tiny brown shoes",
+      "personality": "friendly, gentle and optimistic",
+      "voice": "duck"
+    },
+    "lion": {
+      "species": "lion",
+      "name": "Leo",
+      "appearance": "golden fur and a soft brown mane",
+      "clothes": "blue vest and red neckerchief",
+      "personality": "brave, patient and protective",
+      "voice": "lion"
+    },
+    "rabbit": {
+      "species": "rabbit",
+      "name": "Rosie",
+      "appearance": "soft cream fur and long pink-lined ears",
+      "clothes": "lavender dress and little green bag",
+      "personality": "clever, caring and creative",
+      "voice": "rabbit"
+    },
+    "bear": {
+      "species": "bear",
+      "name": "Bruno",
+      "appearance": "warm brown fur and round ears",
+      "clothes": "orange sweater and green trousers",
+      "personality": "gentle, strong and generous",
+      "voice": "bear"
+    }
+  },
+  "main_characters": [
+    "penguin",
+    "frog",
+    "lion"
+  ],
+  "lesson": "Helping others makes a community stronger.",
+  "scenes": [
+    {
+      "background": "bakery",
+      "characters": [
+        {
+          "species": "penguin",
+          "name": "Pip",
+          "x": -3,
+          "action": "walk",
+          "to": 0
+        },
+        {
+          "species": "frog",
+          "name": "Freddie",
+          "x": 3,
+          "action": "wave"
+        }
+      ],
+      "narration": "Welcome back to our animal village, where friends always help one another.",
+      "dialogue": [
+        {
+          "speaker": "Pip",
+          "species": "penguin",
+          "text": "Hello, everyone! It looks like something exciting is happening today."
+        },
+        {
+          "speaker": "Freddie",
+          "species": "frog",
+          "text": "I am ready for an adventure!"
+        }
+      ],
+      "sfx": [
+        "door_open",
+        "footsteps"
+      ]
+    },
+    {
+      "background": "school",
+      "characters": [
+        {
+          "species": "penguin",
+          "name": "Pip",
+          "x": -2,
+          "action": "idle"
+        },
+        {
+          "species": "frog",
+          "name": "Freddie",
+          "x": 2,
+          "action": "wave"
+        },
+        {
+          "species": "lion",
+          "name": "Leo",
+          "x": 4,
+          "action": "idle"
+        }
+      ],
+      "narration": "The village bakery is preparing a special celebration, but its delivery basket is missing.",
+      "dialogue": [
+        {
+          "speaker": "Freddie",
+          "species": "frog",
+          "text": "Oh dear! What has happened here?"
+        },
+        {
+          "speaker": "Pip",
+          "species": "penguin",
+          "text": "Let's take a closer look and find out."
+        },
+        {
+          "speaker": "Leo",
+          "species": "lion",
+          "text": "That is a wonderful idea!"
+        }
+      ],
+      "sfx": [
+        "footsteps_wood",
+        "chirp"
+      ]
+    },
+    {
+      "background": "village_park",
+      "characters": [
+        {
+          "species": "penguin",
+          "name": "Pip",
+          "x": -3,
+          "action": "walk",
+          "to": 0
+        },
+        {
+          "species": "frog",
+          "name": "Freddie",
+          "x": 0,
+          "action": "hop"
+        },
+        {
+          "species": "lion",
+          "name": "Leo",
+          "x": 3,
+          "action": "idle"
+        }
+      ],
+      "narration": "The friends explore the village, share ideas and work together to solve the problem.",
+      "dialogue": [
+        {
+          "speaker": "Pip",
+          "species": "penguin",
+          "text": "We should think carefully and help each other."
+        },
+        {
+          "speaker": "Freddie",
+          "species": "frog",
+          "text": "I have an idea! Let's try working together."
+        },
+        {
+          "speaker": "Leo",
+          "species": "lion",
+          "text": "Yes! Every friend can help in a different way."
+        }
+      ],
+      "sfx": [
+        "bell",
+        "footsteps"
+      ]
+    },
+    {
+      "background": "bakery",
+      "characters": [
+        {
+          "species": "penguin",
+          "name": "Pip",
+          "x": -2,
+          "action": "wave"
+        },
+        {
+          "species": "frog",
+          "name": "Freddie",
+          "x": 1,
+          "action": "dance"
+        },
+        {
+          "species": "lion",
+          "name": "Leo",
+          "x": 3,
+          "action": "wave"
+        }
+      ],
+      "narration": "The friends find the basket near the school and help deliver the treats.",
+      "dialogue": [
+        {
+          "speaker": "Freddie",
+          "species": "frog",
+          "text": "We did it! That was much easier together."
+        },
+        {
+          "speaker": "Pip",
+          "species": "penguin",
+          "text": "Our village is a better place when we help one another."
+        },
+        {
+          "speaker": "Leo",
+          "species": "lion",
+          "text": "Hooray for friendship!"
+        }
+      ],
+      "sfx": [
+        "sparkle",
+        "sparkle"
+      ]
+    },
+    {
+      "background": "village_square",
+      "characters": [
+        {
+          "species": "penguin",
+          "name": "Pip",
+          "x": -3,
+          "action": "wave"
+        },
+        {
+          "species": "frog",
+          "name": "Freddie",
+          "x": 0,
+          "action": "wave"
+        },
+        {
+          "species": "lion",
+          "name": "Leo",
+          "x": 3,
+          "action": "wave"
+        }
+      ],
+      "narration": "Helping others makes a community stronger. The village is peaceful again, and the friends have learned something important.",
+      "dialogue": [
+        {
+          "speaker": "Pip",
+          "species": "penguin",
+          "text": "What did we learn today?"
+        },
+        {
+          "speaker": "Freddie",
+          "species": "frog",
+          "text": "Helping others makes a community stronger."
+        },
+        {
+          "speaker": "Leo",
+          "species": "lion",
+          "text": "See you on our next village adventure!"
+        }
+      ],
+      "sfx": [
+        "bell",
+        "laugh_effect",
+        "sparkle"
+      ]
+    }
+  ]
+}
