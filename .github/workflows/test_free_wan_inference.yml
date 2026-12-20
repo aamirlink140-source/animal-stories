@@ -1,0 +1,94 @@
+
+name: Test Free Wan Inference
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check Python
+        run: python --version
+
+      - name: Check GitHub GPU
+        run: |
+          if command -v nvidia-smi >/dev/null 2>&1; then
+            echo "NVIDIA GPU detected"
+            nvidia-smi
+          else
+            echo "NO NVIDIA GPU AVAILABLE"
+            echo "GitHub runner cannot run Wan2.2 locally."
+          fi
+
+      - name: Check Wan2.2 hosted inference
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.request
+
+          model = "QuantStack/Wan2.2-TI2V-5B-GGUF"
+          url = "https://huggingface.co/api/models/" + model
+
+          print("Checking:", model)
+
+          report = {}
+
+          try:
+              request = urllib.request.Request(
+                  url,
+                  headers={"User-Agent": "AnimalStories-Free-Test"}
+              )
+
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  data = json.loads(response.read())
+
+              providers = data.get(
+                  "inferenceProviderMapping", {}
+              )
+
+              report["model"] = model
+              report["license"] = data.get("cardData", {}).get(
+                  "license", "Not specified"
+              )
+              report["pipeline"] = data.get(
+                  "pipeline_tag", "Not specified"
+              )
+              report["downloads"] = data.get("downloads", 0)
+              report["providers"] = providers
+
+              print("License:", report["license"])
+              print("Task:", report["pipeline"])
+              print("Downloads:", report["downloads"])
+
+              if providers:
+                  print("Hosted providers found:")
+                  for name, details in providers.items():
+                      print(name, details)
+              else:
+                  print("NO HOSTED INFERENCE PROVIDER FOUND")
+
+              report["hosted_inference_available"] = bool(providers)
+
+          except Exception as error:
+              report["error"] = str(error)
+              print("Check failed:", error)
+
+          with open("wan-inference-report.json", "w") as file:
+              json.dump(report, file, indent=2)
+
+          print("Report saved.")
+          PY
+
+      - name: Upload diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wan-free-inference-report
+          path: wan-inference-report.json
+          if-no-files-found: warn
