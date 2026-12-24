@@ -46,7 +46,23 @@ scene.render.fps = FPS
 scene.render.image_settings.file_format = "PNG"
 scene.render.image_settings.color_mode = "RGB"
 scene.render.film_transparent = False
-try: scene.view_settings.view_transform = "AgX"
+scene.render.image_settings.color_depth = "8"
+try:
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.view_settings.exposure = 0.0
+    scene.view_settings.gamma = 1.0
+except Exception: pass
+# Stable CPU-friendly quality settings across Blender 3.x/4.x builds.
+try:
+    scene.render.use_file_extension = True
+    scene.render.image_settings.compression = 20
+except Exception: pass
+try:
+    scene.eevee.taa_render_samples = max(8, SAMPLES)
+except Exception: pass
+try:
+    scene.render.use_motion_blur = False
 except Exception: pass
 
 def mat(name, color, rough=0.78, metallic=0):
@@ -74,6 +90,10 @@ def sphere(name, loc, scale, material, parent=None):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, location=loc)
     o=bpy.context.object; o.name=name; o.scale=scale; o.data.materials.append(material)
     for p in o.data.polygons: p.use_smooth=True
+    # A light subdivision pass softens silhouettes without a costly sculpt workflow.
+    if name.endswith(("_Skull", "_Torso", "_MuzzleLeft", "_MuzzleRight", "_ManeMain")):
+        sub=o.modifiers.new("Soft character silhouette", "SUBSURF")
+        sub.levels=1; sub.render_levels=1
     if parent: o.parent=parent
     return o
 
@@ -81,7 +101,11 @@ def cube(name, loc, dims, material):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
     o=bpy.context.object; o.name=name; o.dimensions=dims
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    o.data.materials.append(material); return o
+    o.data.materials.append(material)
+    bevel=o.modifiers.new("Soft rounded edges", "BEVEL")
+    bevel.width=min(.06, min(dims)*.08); bevel.segments=2
+    o.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
+    return o
 
 def cone(name, loc, radius, depth, material, parent=None):
     bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=radius, radius2=0, depth=depth, location=loc)
@@ -98,10 +122,15 @@ def build_house(x,y,color):
     cube("Village cottage",(x,y,1.15),(3.1,2.5,2.3),wall)
     cone("Cottage roof",(x,y,2.85),2.25,1.45,M["roof"])
     cube("Cottage door",(x,y-1.28,.72),(.65,.12,1.44),M["wood"])
+    # Chimney, door trim, handle and divided windows make the cottages read as homes.
+    cube("Cottage chimney",(x+.95,y+.25,3.35),(.42,.42,1.0),M["wood"])
+    cube("Door frame",(x,y-1.34,.75),(.82,.10,1.55),M["white"])
+    cube("Door inset",(x,y-1.405,.73),(.52,.035,1.30),M["wood"])
+    sphere("Door brass handle",(x+.18,y-1.46,.72),(.055,.035,.055),M["gold"])
     for dx in (-.9,.9):
         cube("Blue cottage window",(x+dx,y-1.3,1.55),(.55,.1,.55),M["blue"])
-        cube("Window crossbar",(x+dx,y-1.37,1.55),(.06,.04,.55),M["white"])
-        cube("Window crossbar",(x+dx,y-1.37,1.55),(.55,.04,.06),M["white"])
+        cube("Window frame vertical",(x+dx,y-1.37,1.55),(.06,.04,.62),M["white"])
+        cube("Window frame horizontal",(x+dx,y-1.37,1.55),(.62,.04,.06),M["white"])
 
 def build_tree(x,y):
     cylinder("Tree trunk",(x,y,1),.22,2,M["wood"])
@@ -346,6 +375,16 @@ if bg: bg.inputs["Color"].default_value=(.28,.36,.48,1); bg.inputs["Strength"].d
 bpy.ops.object.camera_add(location=(0,-22,9)); camera=bpy.context.object; camera.name="Cinematic Camera"; scene.camera=camera
 bpy.ops.object.light_add(type="AREA",location=(0,-8,14)); key=bpy.context.object; key.name="Soft sunlight"; key.data.energy=1600; key.data.shape="DISK"; key.data.size=10
 bpy.ops.object.light_add(type="AREA",location=(8,5,8)); fill=bpy.context.object; fill.name="Village fill"; fill.data.energy=800; fill.data.size=8
+bpy.ops.object.light_add(type="AREA",location=(-7,-3,5)); rim=bpy.context.object; rim.name="Warm character rim"; rim.data.energy=500; rim.data.size=6
+# Enable soft shadows where the Blender version exposes the relevant switches.
+for lamp in (key,fill,rim):
+    try: lamp.data.use_shadow=True
+    except Exception: pass
+    try: lamp.data.use_contact_shadow=True
+    except Exception: pass
+# Ambient occlusion settings are version-dependent; ignore unavailable legacy controls.
+try: scene.eevee.use_gtao=True; scene.eevee.gtao_distance=3; scene.eevee.gtao_factor=1.25
+except Exception: pass
 
 ranges=[]
 for d in SCENES:
@@ -386,6 +425,7 @@ for frame in range(1,TOTAL+1):
         print(f"Frame {frame}/{TOTAL} | new {rendered}, reused {skipped} | ETA {elapsed/max(1,rendered)*left/60:.1f} min",flush=True)
 
 stats={"engine":ENGINE,"samples":SAMPLES,"resolution_percent":SCALE,"total_frames":TOTAL,
+"quality_profile":"storybook_3d_v2","soft_character_subdivision":True,"three_point_lighting":True,
 "rendered_this_run":rendered,"skipped_existing":skipped,"render_seconds":round(time.time()-started,1),
 "stopped_early":stopped,"scene_ranges":[[a,b] for a,b in ranges],"blender_version":bpy.app.version_string}
 try:
