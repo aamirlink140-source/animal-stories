@@ -1,0 +1,304 @@
+{
+  "story_version": 2,
+  "title": "The School Talent Show | Bruno and Friends",
+  "date": "2026-12-24",
+  "summary": "Bruno the bear and Finn the fox enjoy a new adventure in their animal village. Everyone has something special to share.",
+  "facts": [
+    "The School Talent Show"
+  ],
+  "auto": true,
+  "world": "original_animal_village",
+  "language": "English",
+  "background_music": false,
+  "character_bible": {
+    "fox": {
+      "species": "fox",
+      "name": "Finn",
+      "appearance": "orange-red fur, cream muzzle, white tail tip",
+      "clothes": "green village jacket and brown boots",
+      "personality": "curious, clever and adventurous",
+      "voice": "fox"
+    },
+    "elephant": {
+      "species": "elephant",
+      "name": "Ellie",
+      "appearance": "soft grey skin, large friendly ears",
+      "clothes": "yellow dress and blue scarf",
+      "personality": "kind, thoughtful and helpful",
+      "voice": "elephant"
+    },
+    "penguin": {
+      "species": "penguin",
+      "name": "Pip",
+      "appearance": "black and white feathers, orange beak",
+      "clothes": "red winter vest and little blue cap",
+      "personality": "cheerful, brave and funny",
+      "voice": "penguin"
+    },
+    "frog": {
+      "species": "frog",
+      "name": "Freddie",
+      "appearance": "bright green skin and big friendly eyes",
+      "clothes": "purple waistcoat and small satchel",
+      "personality": "energetic, playful and imaginative",
+      "voice": "frog"
+    },
+    "duck": {
+      "species": "duck",
+      "name": "Daisy",
+      "appearance": "golden yellow feathers and orange beak",
+      "clothes": "pink scarf and tiny brown shoes",
+      "personality": "friendly, gentle and optimistic",
+      "voice": "duck"
+    },
+    "lion": {
+      "species": "lion",
+      "name": "Leo",
+      "appearance": "golden fur and a soft brown mane",
+      "clothes": "blue vest and red neckerchief",
+      "personality": "brave, patient and protective",
+      "voice": "lion"
+    },
+    "rabbit": {
+      "species": "rabbit",
+      "name": "Rosie",
+      "appearance": "soft cream fur and long pink-lined ears",
+      "clothes": "lavender dress and little green bag",
+      "personality": "clever, caring and creative",
+      "voice": "rabbit"
+    },
+    "bear": {
+      "species": "bear",
+      "name": "Bruno",
+      "appearance": "warm brown fur and round ears",
+      "clothes": "orange sweater and green trousers",
+      "personality": "gentle, strong and generous",
+      "voice": "bear"
+    }
+  },
+  "main_characters": [
+    "bear",
+    "fox",
+    "penguin"
+  ],
+  "lesson": "Everyone has something special to share.",
+  "scenes": [
+    {
+      "background": "school",
+      "characters": [
+        {
+          "species": "bear",
+          "name": "Bruno",
+          "x": -3,
+          "action": "walk",
+          "to": 0
+        },
+        {
+          "species": "fox",
+          "name": "Finn",
+          "x": 3,
+          "action": "wave"
+        }
+      ],
+      "narration": "Welcome back to our animal village, where friends always help one another.",
+      "dialogue": [
+        {
+          "speaker": "Bruno",
+          "species": "bear",
+          "text": "Hello, everyone! It looks like something exciting is happening today."
+        },
+        {
+          "speaker": "Finn",
+          "species": "fox",
+          "text": "I am ready for an adventure!"
+        }
+      ],
+      "sfx": [
+        "door_open",
+        "footsteps"
+      ]
+    },
+    {
+      "background": "playground",
+      "characters": [
+        {
+          "species": "bear",
+          "name": "Bruno",
+          "x": -2,
+          "action": "idle"
+        },
+        {
+          "species": "fox",
+          "name": "Finn",
+          "x": 2,
+          "action": "wave"
+        },
+        {
+          "species": "penguin",
+          "name": "Pip",
+          "x": 4,
+          "action": "idle"
+        }
+      ],
+      "narration": "The village school talent show is about to begin, but everyone feels nervous.",
+      "dialogue": [
+        {
+          "speaker": "Finn",
+          "species": "fox",
+          "text": "Oh dear! What has happened here?"
+        },
+        {
+          "speaker": "Bruno",
+          "species": "bear",
+          "text": "Let's take a closer look and find out."
+        },
+        {
+          "speaker": "Pip",
+          "species": "penguin",
+          "text": "Our village is full of good friends!"
+        }
+      ],
+      "sfx": [
+        "footsteps_wood",
+        "chirp"
+      ]
+    },
+    {
+      "background": "village_square",
+      "characters": [
+        {
+          "species": "bear",
+          "name": "Bruno",
+          "x": -3,
+          "action": "walk",
+          "to": 0
+        },
+        {
+          "species": "fox",
+          "name": "Finn",
+          "x": 0,
+          "action": "hop"
+        },
+        {
+          "species": "penguin",
+          "name": "Pip",
+          "x": 3,
+          "action": "idle"
+        }
+      ],
+      "narration": "The friends explore the village, share ideas and work together to solve the problem.",
+      "dialogue": [
+        {
+          "speaker": "Bruno",
+          "species": "bear",
+          "text": "We should think carefully and help each other."
+        },
+        {
+          "speaker": "Finn",
+          "species": "fox",
+          "text": "I have an idea! Let's try working together."
+        },
+        {
+          "speaker": "Pip",
+          "species": "penguin",
+          "text": "Yes! Every friend can help in a different way."
+        }
+      ],
+      "sfx": [
+        "bell",
+        "footsteps"
+      ]
+    },
+    {
+      "background": "school",
+      "characters": [
+        {
+          "species": "bear",
+          "name": "Bruno",
+          "x": -2,
+          "action": "wave"
+        },
+        {
+          "species": "fox",
+          "name": "Finn",
+          "x": 1,
+          "action": "dance"
+        },
+        {
+          "species": "penguin",
+          "name": "Pip",
+          "x": 3,
+          "action": "wave"
+        }
+      ],
+      "narration": "The friends encourage one another and put on a wonderful show together.",
+      "dialogue": [
+        {
+          "speaker": "Finn",
+          "species": "fox",
+          "text": "We did it! That was much easier together."
+        },
+        {
+          "speaker": "Bruno",
+          "species": "bear",
+          "text": "Our village is a better place when we help one another."
+        },
+        {
+          "speaker": "Pip",
+          "species": "penguin",
+          "text": "Hooray for friendship!"
+        }
+      ],
+      "sfx": [
+        "laugh_effect",
+        "sparkle"
+      ]
+    },
+    {
+      "background": "village_square",
+      "characters": [
+        {
+          "species": "bear",
+          "name": "Bruno",
+          "x": -3,
+          "action": "wave"
+        },
+        {
+          "species": "fox",
+          "name": "Finn",
+          "x": 0,
+          "action": "wave"
+        },
+        {
+          "species": "penguin",
+          "name": "Pip",
+          "x": 3,
+          "action": "wave"
+        }
+      ],
+      "narration": "Everyone has something special to share. The village is peaceful again, and the friends have learned something important.",
+      "dialogue": [
+        {
+          "speaker": "Bruno",
+          "species": "bear",
+          "text": "What did we learn today?"
+        },
+        {
+          "speaker": "Finn",
+          "species": "fox",
+          "text": "Everyone has something special to share."
+        },
+        {
+          "speaker": "Pip",
+          "species": "penguin",
+          "text": "See you on our next village adventure!"
+        }
+      ],
+      "sfx": [
+        "bell",
+        "laugh_effect",
+        "sparkle"
+      ]
+    }
+  ]
+}
