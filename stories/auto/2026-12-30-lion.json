@@ -1,0 +1,304 @@
+{
+  "story_version": 2,
+  "title": "The Missing Village Bell | Leo and Friends",
+  "date": "2026-12-30",
+  "summary": "Leo the lion and Rosie the rabbit enjoy a new adventure in their animal village. Working together makes difficult problems easier.",
+  "facts": [
+    "The Missing Village Bell"
+  ],
+  "auto": true,
+  "world": "original_animal_village",
+  "language": "English",
+  "background_music": false,
+  "character_bible": {
+    "fox": {
+      "species": "fox",
+      "name": "Finn",
+      "appearance": "orange-red fur, cream muzzle, white tail tip",
+      "clothes": "green village jacket and brown boots",
+      "personality": "curious, clever and adventurous",
+      "voice": "fox"
+    },
+    "elephant": {
+      "species": "elephant",
+      "name": "Ellie",
+      "appearance": "soft grey skin, large friendly ears",
+      "clothes": "yellow dress and blue scarf",
+      "personality": "kind, thoughtful and helpful",
+      "voice": "elephant"
+    },
+    "penguin": {
+      "species": "penguin",
+      "name": "Pip",
+      "appearance": "black and white feathers, orange beak",
+      "clothes": "red winter vest and little blue cap",
+      "personality": "cheerful, brave and funny",
+      "voice": "penguin"
+    },
+    "frog": {
+      "species": "frog",
+      "name": "Freddie",
+      "appearance": "bright green skin and big friendly eyes",
+      "clothes": "purple waistcoat and small satchel",
+      "personality": "energetic, playful and imaginative",
+      "voice": "frog"
+    },
+    "duck": {
+      "species": "duck",
+      "name": "Daisy",
+      "appearance": "golden yellow feathers and orange beak",
+      "clothes": "pink scarf and tiny brown shoes",
+      "personality": "friendly, gentle and optimistic",
+      "voice": "duck"
+    },
+    "lion": {
+      "species": "lion",
+      "name": "Leo",
+      "appearance": "golden fur and a soft brown mane",
+      "clothes": "blue vest and red neckerchief",
+      "personality": "brave, patient and protective",
+      "voice": "lion"
+    },
+    "rabbit": {
+      "species": "rabbit",
+      "name": "Rosie",
+      "appearance": "soft cream fur and long pink-lined ears",
+      "clothes": "lavender dress and little green bag",
+      "personality": "clever, caring and creative",
+      "voice": "rabbit"
+    },
+    "bear": {
+      "species": "bear",
+      "name": "Bruno",
+      "appearance": "warm brown fur and round ears",
+      "clothes": "orange sweater and green trousers",
+      "personality": "gentle, strong and generous",
+      "voice": "bear"
+    }
+  },
+  "main_characters": [
+    "lion",
+    "rabbit",
+    "fox"
+  ],
+  "lesson": "Working together makes difficult problems easier.",
+  "scenes": [
+    {
+      "background": "village_square",
+      "characters": [
+        {
+          "species": "lion",
+          "name": "Leo",
+          "x": -3,
+          "action": "walk",
+          "to": 0
+        },
+        {
+          "species": "rabbit",
+          "name": "Rosie",
+          "x": 3,
+          "action": "wave"
+        }
+      ],
+      "narration": "Good morning, friends! A new adventure is beginning in our animal village.",
+      "dialogue": [
+        {
+          "speaker": "Leo",
+          "species": "lion",
+          "text": "Hello, everyone! It looks like something exciting is happening today."
+        },
+        {
+          "speaker": "Rosie",
+          "species": "rabbit",
+          "text": "I am ready for an adventure!"
+        }
+      ],
+      "sfx": [
+        "bell",
+        "footsteps"
+      ]
+    },
+    {
+      "background": "marketplace",
+      "characters": [
+        {
+          "species": "lion",
+          "name": "Leo",
+          "x": -2,
+          "action": "idle"
+        },
+        {
+          "species": "rabbit",
+          "name": "Rosie",
+          "x": 2,
+          "action": "wave"
+        },
+        {
+          "species": "fox",
+          "name": "Finn",
+          "x": 4,
+          "action": "idle"
+        }
+      ],
+      "narration": "The little bell that announces the village celebration has disappeared.",
+      "dialogue": [
+        {
+          "speaker": "Rosie",
+          "species": "rabbit",
+          "text": "Oh dear! What has happened here?"
+        },
+        {
+          "speaker": "Leo",
+          "species": "lion",
+          "text": "Let's take a closer look and find out."
+        },
+        {
+          "speaker": "Finn",
+          "species": "fox",
+          "text": "We can solve this together!"
+        }
+      ],
+      "sfx": [
+        "market_chatter",
+        "chirp"
+      ]
+    },
+    {
+      "background": "bakery",
+      "characters": [
+        {
+          "species": "lion",
+          "name": "Leo",
+          "x": -3,
+          "action": "walk",
+          "to": 0
+        },
+        {
+          "species": "rabbit",
+          "name": "Rosie",
+          "x": 0,
+          "action": "hop"
+        },
+        {
+          "species": "fox",
+          "name": "Finn",
+          "x": 3,
+          "action": "idle"
+        }
+      ],
+      "narration": "The friends explore the village, share ideas and work together to solve the problem.",
+      "dialogue": [
+        {
+          "speaker": "Leo",
+          "species": "lion",
+          "text": "We should think carefully and help each other."
+        },
+        {
+          "speaker": "Rosie",
+          "species": "rabbit",
+          "text": "I have an idea! Let's try working together."
+        },
+        {
+          "speaker": "Finn",
+          "species": "fox",
+          "text": "Yes! Every friend can help in a different way."
+        }
+      ],
+      "sfx": [
+        "knock",
+        "footsteps"
+      ]
+    },
+    {
+      "background": "village_square",
+      "characters": [
+        {
+          "species": "lion",
+          "name": "Leo",
+          "x": -2,
+          "action": "wave"
+        },
+        {
+          "species": "rabbit",
+          "name": "Rosie",
+          "x": 1,
+          "action": "dance"
+        },
+        {
+          "species": "fox",
+          "name": "Finn",
+          "x": 3,
+          "action": "wave"
+        }
+      ],
+      "narration": "The friends follow a trail of clues and discover that the bell has rolled behind the bakery.",
+      "dialogue": [
+        {
+          "speaker": "Rosie",
+          "species": "rabbit",
+          "text": "We did it! That was much easier together."
+        },
+        {
+          "speaker": "Leo",
+          "species": "lion",
+          "text": "Our village is a better place when we help one another."
+        },
+        {
+          "speaker": "Finn",
+          "species": "fox",
+          "text": "Hooray for friendship!"
+        }
+      ],
+      "sfx": [
+        "sparkle",
+        "sparkle"
+      ]
+    },
+    {
+      "background": "village_square",
+      "characters": [
+        {
+          "species": "lion",
+          "name": "Leo",
+          "x": -3,
+          "action": "wave"
+        },
+        {
+          "species": "rabbit",
+          "name": "Rosie",
+          "x": 0,
+          "action": "wave"
+        },
+        {
+          "species": "fox",
+          "name": "Finn",
+          "x": 3,
+          "action": "wave"
+        }
+      ],
+      "narration": "Working together makes difficult problems easier. The friends smile. Another wonderful day in their village is complete!",
+      "dialogue": [
+        {
+          "speaker": "Leo",
+          "species": "lion",
+          "text": "What did we learn today?"
+        },
+        {
+          "speaker": "Rosie",
+          "species": "rabbit",
+          "text": "Working together makes difficult problems easier."
+        },
+        {
+          "speaker": "Finn",
+          "species": "fox",
+          "text": "See you on our next village adventure!"
+        }
+      ],
+      "sfx": [
+        "bell",
+        "laugh_effect",
+        "sparkle"
+      ]
+    }
+  ]
+}
